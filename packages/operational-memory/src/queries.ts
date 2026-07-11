@@ -1,0 +1,79 @@
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { schema, type NexusDb } from "@denarixx/database";
+import type { TenantContext } from "@denarixx/shared-types";
+import { toStoredEvent } from "./mappers.js";
+import type { EventListResult, ListEventsParams, StoredEvent } from "./types.js";
+
+/**
+ * Retrieves one event with its evidence, strictly scoped to the calling
+ * tenant. A correct-looking eventId from a *different* tenant returns null
+ * (indistinguishable from "does not exist") - this is the tenant-isolation
+ * guarantee applied at the read path.
+ */
+export async function getEventById(
+  db: NexusDb,
+  tenant: TenantContext,
+  eventId: string
+): Promise<StoredEvent | null> {
+  const [row] = await db
+    .select()
+    .from(schema.events)
+    .where(and(eq(schema.events.tenantId, tenant.tenantId), eq(schema.events.eventId, eventId)))
+    .limit(1);
+
+  if (!row) return null;
+
+  const evidenceRows = await db.select().from(schema.evidence).where(eq(schema.evidence.eventId, row.id));
+  return toStoredEvent(row, evidenceRows);
+}
+
+/**
+ * Filtered, paginated event listing, always scoped to the calling tenant.
+ * Every filter maps to a real indexed column (see database schema) - none
+ * of this requires scanning or filtering inside JSONB.
+ */
+export async function listEvents(db: NexusDb, tenant: TenantContext, params: ListEventsParams): Promise<EventListResult> {
+  const page = Math.max(1, params.page);
+  const pageSize = Math.min(200, Math.max(1, params.pageSize));
+
+  const conditions = [eq(schema.events.tenantId, tenant.tenantId)];
+  if (params.systemId) conditions.push(eq(schema.events.systemId, params.systemId));
+  if (params.severity) conditions.push(eq(schema.events.severity, params.severity));
+  if (params.source) conditions.push(eq(schema.events.source, params.source));
+  if (params.eventType) conditions.push(eq(schema.events.eventType, params.eventType));
+  if (params.correlationId) conditions.push(eq(schema.events.correlationId, params.correlationId));
+  if (params.occurredFrom) conditions.push(gte(schema.events.occurredAt, new Date(params.occurredFrom)));
+  if (params.occurredTo) conditions.push(lte(schema.events.occurredAt, new Date(params.occurredTo)));
+
+  const where = and(...conditions);
+
+  const countRows = await db.select({ count: sql<number>`count(*)::int` }).from(schema.events).where(where);
+  const count = countRows[0]?.count ?? 0;
+
+  const rows = await db
+    .select()
+    .from(schema.events)
+    .where(where)
+    .orderBy(desc(schema.events.occurredAt), asc(schema.events.eventId))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+
+  const eventIds = rows.map((row) => row.id);
+  const evidenceRows = eventIds.length
+    ? await db.select().from(schema.evidence).where(
+        inArray(schema.evidence.eventId, eventIds)
+      )
+    : [];
+
+  const items = rows.map((row) => toStoredEvent(row, evidenceRows));
+
+  return {
+    items,
+    pagination: {
+      page,
+      pageSize,
+      totalItems: count,
+      totalPages: Math.max(1, Math.ceil(count / pageSize))
+    }
+  };
+}

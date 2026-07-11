@@ -62,5 +62,14 @@ export default [
       }
     }
   },
+  {
+    // CLI scripts print operator-facing output to stdout by design - this
+    // is not application logging (which goes through pino), so plain
+    // console.log is appropriate here.
+    files: ["scripts/**/*.ts"],
+    rules: {
+      "no-console": "off"
+    }
+  },
   prettier
 ];
