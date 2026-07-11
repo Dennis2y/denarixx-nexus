@@ -2,6 +2,7 @@ import pino from "pino";
 import { createTestDatabase } from "@denarixx/database/testing";
 import { schema } from "@denarixx/database";
 import { createOperationalMemory, generateApiKey } from "@denarixx/operational-memory";
+import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
 import { __resetEnvCacheForTests, loadEnv } from "@denarixx/config";
 import { buildApp } from "../app.js";
 
@@ -23,6 +24,7 @@ const baseTestEnv = {
 export async function createTestApp() {
   const { db, close: closeDb } = await createTestDatabase();
   const memory = createOperationalMemory(db);
+  const incidentIntelligence = createIncidentIntelligence(db);
 
   const [tenant] = await db.insert(schema.tenants).values({ name: "Test Tenant", slug: `test-${Date.now()}` }).returning();
   const { plaintext, hash, prefix } = generateApiKey();
@@ -39,6 +41,7 @@ export async function createTestApp() {
   const env = loadEnv(baseTestEnv);
   const app = await buildApp(env, pino({ level: "silent" }), {
     memory,
+    incidentIntelligence,
     checkDatabase: async () => true
   });
 

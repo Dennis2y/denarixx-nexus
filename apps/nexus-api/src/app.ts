@@ -1,16 +1,35 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import websocket from "@fastify/websocket";
 import type { NexusEnv } from "@denarixx/config";
 import type pino from "pino";
 import type { OperationalMemory } from "@denarixx/operational-memory";
+import type { IncidentIntelligence } from "@denarixx/incident-intelligence";
 import { requestContextPlugin } from "./plugins/request-context.js";
 import { errorHandlerPlugin } from "./plugins/error-handler.js";
 import { authPlugin } from "./plugins/auth.js";
 import { healthRoutes } from "./routes/health.js";
 import { eventRoutes } from "./routes/events.js";
+import { correlationRoutes } from "./routes/correlation.js";
+import { replayRoutes } from "./routes/replay.js";
+import { metricsRoutes } from "./routes/metrics.js";
+import { streamRoutes } from "./routes/stream.js";
+import { createEventBroadcaster, type EventBroadcaster } from "./lib/eventBroadcaster.js";
+import { createStreamProcessor, type StreamProcessor } from "./lib/streamProcessor.js";
+import { createMetricsCollector, type MetricsCollector } from "./lib/metrics.js";
+
+declare module "fastify" {
+  interface FastifyInstance {
+    incidentIntelligence: IncidentIntelligence;
+    broadcaster: EventBroadcaster;
+    streamProcessor: StreamProcessor;
+    metrics: MetricsCollector;
+  }
+}
 
 export interface BuildAppDeps {
   memory: OperationalMemory;
+  incidentIntelligence: IncidentIntelligence;
   /** Cheap connectivity probe used by /ready - injected so tests can fake it. */
   checkDatabase: () => Promise<boolean>;
 }
@@ -35,7 +54,25 @@ export async function buildApp(env: NexusEnv, logger: pino.Logger, deps: BuildAp
   });
 
   app.decorate("memory", deps.memory);
+  app.decorate("incidentIntelligence", deps.incidentIntelligence);
   app.decorate("checkDatabase", deps.checkDatabase);
+
+  const broadcaster = createEventBroadcaster();
+  const metrics = createMetricsCollector();
+  const streamProcessor = createStreamProcessor({
+    incidentIntelligence: deps.incidentIntelligence,
+    broadcaster,
+    metrics,
+    logger
+  });
+
+  app.decorate("broadcaster", broadcaster);
+  app.decorate("streamProcessor", streamProcessor);
+  app.decorate("metrics", metrics);
+
+  app.addHook("onClose", async () => {
+    streamProcessor.stop();
+  });
 
   await app.register(requestContextPlugin);
   await app.register(errorHandlerPlugin);
@@ -43,10 +80,15 @@ export async function buildApp(env: NexusEnv, logger: pino.Logger, deps: BuildAp
     origin: env.CORS_ORIGIN,
     credentials: true
   });
+  await app.register(websocket);
   await app.register(authPlugin);
 
   await app.register(healthRoutes);
   await app.register(eventRoutes);
+  await app.register(correlationRoutes);
+  await app.register(replayRoutes);
+  await app.register(metricsRoutes);
+  await app.register(streamRoutes);
 
   return app;
 }
