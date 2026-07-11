@@ -3,9 +3,18 @@ import type { TenantContext } from "@denarixx/shared-types";
 import type { NexusEventInput } from "@denarixx/event-schema";
 import { resolveApiKey } from "./apiKeys.js";
 import { ingestEvent, ingestEventBatch } from "./ingestion.js";
-import { getEventById, listEvents } from "./queries.js";
+import { getEventById, getEventRecordById, listEvents } from "./queries.js";
 import { recordValidationFailure } from "./validationFailures.js";
-import type { IngestEventResult, ListEventsParams, RecordValidationFailureInput, StoredEvent } from "./types.js";
+import { findCorrelationCandidates } from "./candidates.js";
+import { getEventTimeline } from "./timeline.js";
+import type {
+  FindCorrelationCandidatesParams,
+  IngestEventResult,
+  ListEventsParams,
+  RecordValidationFailureInput,
+  StoredEvent,
+  TimelineParams
+} from "./types.js";
 
 /**
  * The single entry point nexus-api (and nexus-worker, later) uses to reach
@@ -21,8 +30,12 @@ export function createOperationalMemory(db: NexusDb) {
     ingestEventBatch: (tenant: TenantContext, inputs: NexusEventInput[], options?: { requestId?: string }) =>
       ingestEventBatch(db, tenant, inputs, options),
     getEventById: (tenant: TenantContext, eventId: string) => getEventById(db, tenant, eventId),
+    getEventRecordById: (tenant: TenantContext, eventId: string) => getEventRecordById(db, tenant, eventId),
     listEvents: (tenant: TenantContext, params: ListEventsParams) => listEvents(db, tenant, params),
-    recordValidationFailure: (input: RecordValidationFailureInput) => recordValidationFailure(db, input)
+    recordValidationFailure: (input: RecordValidationFailureInput) => recordValidationFailure(db, input),
+    findCorrelationCandidates: (tenant: TenantContext, params: FindCorrelationCandidatesParams) =>
+      findCorrelationCandidates(db, tenant, params),
+    getEventTimeline: (tenant: TenantContext, params: TimelineParams) => getEventTimeline(db, tenant, params)
   };
 }
 

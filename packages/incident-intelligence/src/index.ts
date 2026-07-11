@@ -1,11 +1,7 @@
-/**
- * @denarixx/incident-intelligence
- *
- * Correlates related events into incidents and reconstructs timelines. Implemented in Phase 4.
- *
- * This package boundary is established in Phase 1 (monorepo foundation) so
- * that dependent packages/apps can reference a stable import path. The
- * package intentionally exposes only PACKAGE_NAME until its owning phase
- * lands - see denarixx-nexus/docs/roadmap.md for the phase plan.
- */
-export const PACKAGE_NAME = "@denarixx/incident-intelligence" as const;
+export { createIncidentIntelligence } from "./memory.js";
+export type { IncidentIntelligence } from "./memory.js";
+export { correlateEvent } from "./correlate.js";
+export { listCorrelationGroups, getCorrelationGroup, getGroupIdForEvent } from "./groups.js";
+export type { ListCorrelationGroupsParams, CorrelationGroupDetail } from "./groups.js";
+export { getEventGraph } from "./graph.js";
+export type { CorrelationGroupSummary, CorrelateEventResult, EventGraph } from "./types.js";

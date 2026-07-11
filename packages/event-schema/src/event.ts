@@ -13,6 +13,12 @@ import { isoTimestampSchema } from "./timestamp.js";
  * typo silently vanishing. `payload`/`metadata` remain deliberately open
  * (`z.record(z.unknown())`) since they're where edition-specific detail
  * belongs.
+ *
+ * Phase 3 addition: `entityId`/`deviceId`/`sessionId`/`traceId`/`requestId`
+ * are optional correlation-hint fields. They are purely additive (existing
+ * producers that never set them are unaffected) and exist so the
+ * Correlation Engine (@denarixx/incident-intelligence) has real, indexed
+ * columns to match on instead of reaching into `payload`.
  */
 export const nexusEventSchema = z
   .object({
@@ -31,6 +37,11 @@ export const nexusEventSchema = z
     evidence: z.array(nexusEvidenceSchema).max(50, "at most 50 evidence items per event").default([]),
     correlationId: z.string().min(1).optional(),
     parentEventId: z.string().uuid().optional(),
+    entityId: z.string().min(1).optional(),
+    deviceId: z.string().min(1).optional(),
+    sessionId: z.string().min(1).optional(),
+    traceId: z.string().min(1).optional(),
+    requestId: z.string().min(1).optional(),
     tags: z.array(z.string().min(1)).max(20, "at most 20 tags per event").default([])
   })
   .strict();
@@ -54,3 +65,16 @@ export const nexusEventBatchInputSchema = z
   .array(nexusEventInputSchema)
   .min(1, "batch must contain at least one event")
   .max(MAX_BATCH_SIZE, `batch must contain at most ${MAX_BATCH_SIZE} events`);
+
+/** The correlation-hint fields a candidate-matching query keys off. */
+export const CORRELATION_KEY_FIELDS = [
+  "systemId",
+  "entityId",
+  "deviceId",
+  "sessionId",
+  "traceId",
+  "requestId",
+  "correlationId"
+] as const;
+
+export type CorrelationKeyField = (typeof CORRELATION_KEY_FIELDS)[number];

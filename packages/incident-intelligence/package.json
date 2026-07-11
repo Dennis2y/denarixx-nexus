@@ -17,9 +17,16 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@denarixx/database": "workspace:*",
+    "@denarixx/operational-memory": "workspace:*",
+    "@denarixx/shared-types": "workspace:*",
+    "drizzle-orm": "^0.38.3",
+    "@denarixx/event-schema": "workspace:*"
+  },
   "devDependencies": {
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "@electric-sql/pglite": "^0.2.16"
   }
 }

@@ -66,6 +66,29 @@ describe("nexusEventInputSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts optional correlation-hint fields (entityId/deviceId/sessionId/traceId/requestId)", () => {
+    const result = nexusEventInputSchema.safeParse({
+      ...validInput(),
+      entityId: "entity-42",
+      deviceId: "device-7",
+      sessionId: "session-abc",
+      traceId: "trace-xyz",
+      requestId: "req-123"
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.entityId).toBe("entity-42");
+    }
+  });
+
+  it("is valid without any correlation-hint fields (fully optional)", () => {
+    const result = nexusEventInputSchema.safeParse(validInput());
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.entityId).toBeUndefined();
+    }
+  });
+
   it("defaults payload, evidence, and tags when omitted", () => {
     const { payload: _p, evidence: _e, tags: _t, ...rest } = validInput();
     const result = nexusEventInputSchema.safeParse(rest);

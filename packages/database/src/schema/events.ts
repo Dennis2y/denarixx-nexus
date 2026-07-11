@@ -18,7 +18,12 @@ import { nexusSeverityEnum } from "./enums.js";
  * `id`: it holds the *producer's* eventId of a related event (per the
  * NexusEvent contract), which may arrive out of order or after this event,
  * or may never arrive at all. Resolving/validating that linkage is
- * Incident Intelligence's job (Phase 4), not a DB constraint here.
+ * Incident Intelligence's job, not a DB constraint here.
+ *
+ * `entityId`/`deviceId`/`sessionId`/`traceId`/`requestId` (Phase 3) are
+ * optional correlation-hint columns the Correlation Engine
+ * (@denarixx/incident-intelligence) matches candidate events on, alongside
+ * systemId/correlationId. All nullable and indexed.
  *
  * Every field the API needs to filter/sort by is a real column - `payload`
  * stays JSONB for the genuinely free-form, edition-specific detail only.
@@ -46,6 +51,11 @@ export const events = pgTable(
     payload: jsonb("payload").notNull().default({}),
     correlationId: text("correlation_id"),
     parentEventId: text("parent_event_id"),
+    entityId: text("entity_id"),
+    deviceId: text("device_id"),
+    sessionId: text("session_id"),
+    traceId: text("trace_id"),
+    requestId: text("request_id"),
     tags: text("tags")
       .array()
       .notNull()
@@ -61,6 +71,11 @@ export const events = pgTable(
     index("events_severity_idx").on(table.severity),
     index("events_source_idx").on(table.source),
     index("events_event_type_idx").on(table.eventType),
-    index("events_correlation_id_idx").on(table.correlationId)
+    index("events_correlation_id_idx").on(table.correlationId),
+    index("events_entity_id_idx").on(table.entityId),
+    index("events_device_id_idx").on(table.deviceId),
+    index("events_session_id_idx").on(table.sessionId),
+    index("events_trace_id_idx").on(table.traceId),
+    index("events_request_id_idx").on(table.requestId)
   ]
 );
