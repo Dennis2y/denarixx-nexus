@@ -214,6 +214,9 @@ importers:
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../event-schema
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/react@18.3.31)(postgres@3.4.9)(react@18.3.1)
@@ -327,7 +330,123 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/risk-engine:
+    dependencies:
+      '@denarixx/database':
+        specifier: workspace:*
+        version: link:../database
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      '@denarixx/incident-intelligence':
+        specifier: workspace:*
+        version: link:../incident-intelligence
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      '@denarixx/risk-explanations':
+        specifier: workspace:*
+        version: link:../risk-explanations
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@denarixx/risk-rules':
+        specifier: workspace:*
+        version: link:../risk-rules
+      '@denarixx/risk-scoring':
+        specifier: workspace:*
+        version: link:../risk-scoring
+      '@denarixx/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/react@18.3.31)(postgres@3.4.9)(react@18.3.1)
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.2.16
+        version: 0.2.17
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/risk-explanations:
+    dependencies:
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@denarixx/risk-rules':
+        specifier: workspace:*
+        version: link:../risk-rules
+      '@denarixx/risk-scoring':
+        specifier: workspace:*
+        version: link:../risk-scoring
+    devDependencies:
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/risk-intelligence:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/risk-models:
+    dependencies:
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/risk-rules:
+    dependencies:
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/risk-scoring:
+    dependencies:
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
     devDependencies:
       typescript:
         specifier: ^5.7.2
