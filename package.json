@@ -17,7 +17,7 @@
     "typecheck": "pnpm --recursive --parallel run typecheck",
     "db:generate": "pnpm --filter @denarixx/database run db:generate",
     "db:migrate": "pnpm --filter @denarixx/database run db:migrate",
-    "db:seed": "tsx --conditions=development scripts/seed.ts",
+    "db:seed": "tsx --conditions=development --env-file=.env scripts/seed.ts",
     "demo": "tsx --conditions=development scripts/demo.ts",
     "clean": "pnpm --recursive exec rm -rf dist node_modules/.cache"
   },
@@ -33,5 +33,11 @@
     "typescript": "^5.7.2",
     "tsx": "^4.19.2",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "@denarixx/database": "workspace:*",
+    "@denarixx/operational-memory": "workspace:*",
+    "@denarixx/config": "workspace:*",
+    "drizzle-orm": "^0.38.3"
   }
 }

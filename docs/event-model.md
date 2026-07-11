@@ -7,8 +7,9 @@ smart-city editions) connects to NEXUS through exactly one contract: the
 entirely on this contract staying stable and generic enough that no product
 needs a bespoke ingestion path.
 
-> Full Zod schema implementation is Phase 2 scope. This document defines the
-> contract shape that implementation will validate against.
+> Implemented in `@denarixx/event-schema` (Phase 2), using Zod. The
+> `nexusEventInputSchema` (what a producer submits) omits `receivedAt`,
+> which the gateway assigns from its own clock - see below.
 
 ## NexusEvent
 

@@ -1,11 +1,15 @@
-/**
- * @denarixx/event-schema
- *
- * Shared Zod event contract (NexusEvent/NexusEvidence) used by every producer and consumer. Full schema implementation lands in Phase 2.
- *
- * This package boundary is established in Phase 1 (monorepo foundation) so
- * that dependent packages/apps can reference a stable import path. The
- * package intentionally exposes only PACKAGE_NAME until its owning phase
- * lands - see denarixx-nexus/docs/roadmap.md for the phase plan.
- */
-export const PACKAGE_NAME = "@denarixx/event-schema" as const;
+export { NEXUS_SEVERITIES, nexusSeveritySchema } from "./severity.js";
+export type { NexusSeverity } from "./severity.js";
+
+export { NEXUS_EVIDENCE_TYPES, nexusEvidenceSchema } from "./evidence.js";
+export type { NexusEvidence } from "./evidence.js";
+
+export { isoTimestampSchema } from "./timestamp.js";
+
+export {
+  nexusEventSchema,
+  nexusEventInputSchema,
+  nexusEventBatchInputSchema,
+  MAX_BATCH_SIZE
+} from "./event.js";
+export type { NexusEvent, NexusEventInput } from "./event.js";

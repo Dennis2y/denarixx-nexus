@@ -25,36 +25,45 @@ production use.**
 See `docs/roadmap.md` for the full phase plan and future integration paths
 (Aura & Terra, AERIS, Vision AI, Africa AI, and future industry editions).
 
-## Status: Phase 1 (Foundation)
+## Status: Phase 2 (Event Platform)
 
-What exists right now:
+**Phase 1 (Foundation):** pnpm workspace with every package/app/edition/
+integration boundary from the required structure; shared environment
+validation (`@denarixx/config`), shared response/tenancy types
+(`@denarixx/shared-types`), shared design tokens (`@denarixx/ui`);
+`nexus-console` shell (Vite + React + Tailwind + Router + TanStack Query)
+with navigation for all eight required pages (bodies are placeholders
+until Phase 5 wires real data); `nexus-worker` boots under the shared env
+contract; `docker-compose.yml` for local Postgres; root tooling (strict
+TypeScript, ESLint, Prettier, Vitest).
 
-- pnpm workspace with every package/app/edition/integration boundary from
-  the required structure, each independently typechecked and testable.
-- Shared environment validation (`@denarixx/config`), shared response/
-  tenancy types (`@denarixx/shared-types`), shared design tokens
-  (`@denarixx/ui`).
-- `nexus-api`: Fastify app with structured logging, request IDs, a
-  centralized error handler producing the `ApiSuccess`/`ApiError` envelope,
-  and `/health` + `/ready` endpoints.
-- `nexus-console`: Vite + React + Tailwind + React Router + TanStack Query,
-  with the dark operational-intelligence shell and navigation for all eight
-  required pages (page bodies are placeholders until Phase 5 wires real
-  data - intentionally not faked).
-- `nexus-worker`: boots under the shared env contract with a heartbeat log.
-- `docker-compose.yml` for a local Postgres instance.
-- Root tooling: TypeScript strict mode, ESLint (flat config), Prettier,
-  Vitest.
+**Phase 2 (Event Platform), on `feature/phase-2-event-platform`:**
 
-Packages that own later-phase logic (`event-schema`, `database`,
-`operational-memory`, and the five intelligence packages) currently export
-only a `PACKAGE_NAME` constant plus a passing test. That's intentional: it
-proves the workspace/build/test pipeline before any business logic is
-built on top of it, per the requested phased approach.
+- `@denarixx/event-schema`: strict Zod `NexusEvent`/`NexusEvidence`
+  schemas, with a separate input schema (no client-supplied `receivedAt`).
+- `@denarixx/database`: Drizzle schema for all 7 Phase 2 tables (tenants,
+  systems, api_keys, events, evidence, validation_failures, audit_logs),
+  generated SQL migrations, indexes on every filterable column.
+- `@denarixx/operational-memory`: transactional event/evidence ingestion,
+  idempotent on `(tenantId, eventId)`, tenant isolation on every query,
+  API-key hashing/resolution, validation-failure recording, audit logging.
+- `nexus-api` Event Gateway: `POST /api/v1/events`,
+  `POST /api/v1/events/batch`, `GET /api/v1/events`,
+  `GET /api/v1/events/:eventId`, all behind development API-key auth.
+  `/ready` now runs a real database check.
+- Tests run against **PGlite** (a real Postgres engine compiled to WASM)
+  applying the exact same migrations as production - see
+  `docs/architecture.md` for why, and `docker-compose.yml` +
+  `pnpm db:migrate` for verifying against real Postgres.
 
-Not yet implemented: event ingestion, the database schema/migrations, all
-intelligence modules, incident correlation, the Software Operations
-scenarios, and real console pages. See `docs/roadmap.md`.
+Packages that own later-phase logic (`risk-intelligence`,
+`decision-intelligence`, `trust-intelligence`, `explainability`,
+`incident-intelligence`) still only export a `PACKAGE_NAME` constant plus
+a passing test - deliberately, per the phased approach.
+
+Not yet implemented: all intelligence modules, incident correlation, live
+SSE streaming, the Software Operations demo scenarios, and real console
+data wiring. See `docs/roadmap.md`.
 
 ## Architecture
 
@@ -96,15 +105,22 @@ pnpm build         # build every app/package
 pnpm test          # run all Vitest suites
 pnpm lint          # ESLint across the whole workspace
 pnpm typecheck     # tsc --noEmit across the whole workspace
-pnpm db:generate   # generate Drizzle migrations (Phase 2+)
-pnpm db:migrate    # apply migrations (Phase 2+)
-pnpm db:seed       # seed demo data (Phase 2/6+)
+pnpm db:generate   # generate Drizzle migrations from the schema
+pnpm db:migrate    # apply migrations to DATABASE_URL
+pnpm db:seed       # idempotently seed a dev tenant + API key (see below)
 pnpm demo          # run the Software Operations demo scenarios (Phase 6+)
 ```
 
-`db:seed` and `demo` currently exit with a clear "not implemented yet"
-message rather than doing nothing silently - they're wired up but their
-real logic lands in later phases.
+`pnpm db:seed` ensures a "Local Development" tenant exists with an active
+API key matching `NEXUS_DEV_SEED_API_KEY` from `.env`, so you can
+immediately do:
+
+```bash
+curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" http://localhost:4000/api/v1/events
+```
+
+`pnpm demo` still exits with a clear "not implemented yet" message - real
+demo scenarios land in Phase 6.
 
 ## Demo workflow (once Phase 6 lands)
 

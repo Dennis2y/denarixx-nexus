@@ -12,11 +12,11 @@ interface ReadinessPayload {
 }
 
 /**
- * /health: is the process alive (for orchestrators / load balancers).
- * /ready: is the process able to serve real traffic. The database check is
- * "unknown" until @denarixx/database lands its connection pool in Phase 2 -
- * this endpoint is wired now so nothing has to change shape later, only the
- * "unknown" -> real check swap.
+ * /health: is the process alive (for orchestrators / load balancers) - does
+ * not touch the database.
+ * /ready: is the process able to serve real traffic - runs the injected
+ * `checkDatabase` probe (a cheap `SELECT 1`) so a real outage is reflected
+ * here instead of reporting "ok" while every event submission would fail.
  */
 export const healthRoutes: FastifyPluginAsync = async (app) => {
   app.get("/health", async () => {
@@ -28,13 +28,14 @@ export const healthRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get("/ready", async () => {
+    const databaseOk = await app.checkDatabase().catch(() => false);
     const body: ApiSuccess<ReadinessPayload> = {
       success: true,
       data: {
-        status: "degraded",
+        status: databaseOk ? "ready" : "degraded",
         checks: {
           process: "ok",
-          database: "unknown"
+          database: databaseOk ? "ok" : "failed"
         }
       }
     };

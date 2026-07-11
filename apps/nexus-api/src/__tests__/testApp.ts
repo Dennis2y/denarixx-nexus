@@ -1,0 +1,61 @@
+import pino from "pino";
+import { createTestDatabase } from "@denarixx/database/testing";
+import { schema } from "@denarixx/database";
+import { createOperationalMemory, generateApiKey } from "@denarixx/operational-memory";
+import { __resetEnvCacheForTests, loadEnv } from "@denarixx/config";
+import { buildApp } from "../app.js";
+
+const baseTestEnv = {
+  NODE_ENV: "test",
+  LOG_LEVEL: "silent",
+  DATABASE_URL: "postgresql://nexus:pw@localhost:5432/nexus", // unused by the test DB itself, only satisfies env validation
+  NEXUS_API_PORT: "4000",
+  NEXUS_API_HOST: "0.0.0.0",
+  CORS_ORIGIN: "http://localhost:5173",
+  NEXUS_WORKER_POLL_INTERVAL_MS: "2000"
+};
+
+/**
+ * Full HTTP-level test harness: a real Fastify app (via buildApp) wired to
+ * a PGlite-backed operational memory instance, with one tenant + API key
+ * pre-seeded so tests can authenticate immediately.
+ */
+export async function createTestApp() {
+  const { db, close: closeDb } = await createTestDatabase();
+  const memory = createOperationalMemory(db);
+
+  const [tenant] = await db.insert(schema.tenants).values({ name: "Test Tenant", slug: `test-${Date.now()}` }).returning();
+  const { plaintext, hash, prefix } = generateApiKey();
+  const [apiKey] = await db
+    .insert(schema.apiKeys)
+    .values({ tenantId: tenant!.id, keyHash: hash, keyPrefix: prefix, name: "test key" })
+    .returning();
+
+  const [otherTenant] = await db.insert(schema.tenants).values({ name: "Other Tenant", slug: `other-${Date.now()}` }).returning();
+  const otherKey = generateApiKey();
+  await db.insert(schema.apiKeys).values({ tenantId: otherTenant!.id, keyHash: otherKey.hash, keyPrefix: otherKey.prefix, name: "other key" });
+
+  __resetEnvCacheForTests();
+  const env = loadEnv(baseTestEnv);
+  const app = await buildApp(env, pino({ level: "silent" }), {
+    memory,
+    checkDatabase: async () => true
+  });
+
+  return {
+    app,
+    db,
+    tenantId: tenant!.id,
+    apiKeyPlaintext: plaintext,
+    apiKeyId: apiKey!.id,
+    otherTenantApiKeyPlaintext: otherKey.plaintext,
+    close: async () => {
+      await app.close();
+      await closeDb();
+    }
+  };
+}
+
+export function authHeader(apiKeyPlaintext: string) {
+  return { authorization: `Bearer ${apiKeyPlaintext}` };
+}

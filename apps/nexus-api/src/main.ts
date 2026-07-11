@@ -1,4 +1,6 @@
 import { loadEnv } from "@denarixx/config";
+import { createDatabaseClient } from "@denarixx/database";
+import { createOperationalMemory } from "@denarixx/operational-memory";
 import { createLogger } from "./lib/logger.js";
 import { buildApp } from "./app.js";
 
@@ -6,7 +8,14 @@ async function main() {
   const env = loadEnv();
   const logger = createLogger(env);
 
-  const app = await buildApp(env, logger);
+  const { db, queryClient } = createDatabaseClient(env.DATABASE_URL);
+  const memory = createOperationalMemory(db);
+  const checkDatabase = async () => {
+    await queryClient`select 1`;
+    return true;
+  };
+
+  const app = await buildApp(env, logger, { memory, checkDatabase });
 
   try {
     await app.listen({ port: env.NEXUS_API_PORT, host: env.NEXUS_API_HOST });
@@ -22,6 +31,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "shutting down nexus-api");
     await app.close();
+    await queryClient.end();
     process.exit(0);
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
