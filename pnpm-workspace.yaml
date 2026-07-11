@@ -4,5 +4,8 @@ packages:
   - "editions/*"
   - "integrations/*"
 
+allowBuilds:
+  esbuild: true
+
 onlyBuiltDependencies:
   - esbuild
