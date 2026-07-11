@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "editions/*"
+  - "integrations/*"
+
+onlyBuiltDependencies:
+  - esbuild
