@@ -1,5 +1,5 @@
 import type { schema } from "@denarixx/database";
-import type { StoredEvent } from "./types.js";
+import type { EventRecord, StoredEvent } from "./types.js";
 
 type EventRow = typeof schema.events.$inferSelect;
 type EvidenceRow = typeof schema.evidence.$inferSelect;
@@ -20,6 +20,11 @@ export function toStoredEvent(eventRow: EventRow, evidenceRows: EvidenceRow[]): 
     payload: eventRow.payload as Record<string, unknown>,
     correlationId: eventRow.correlationId,
     parentEventId: eventRow.parentEventId,
+    entityId: eventRow.entityId,
+    deviceId: eventRow.deviceId,
+    sessionId: eventRow.sessionId,
+    traceId: eventRow.traceId,
+    requestId: eventRow.requestId,
     tags: eventRow.tags,
     createdAt: eventRow.createdAt.toISOString(),
     evidence: evidenceRows
@@ -35,4 +40,9 @@ export function toStoredEvent(eventRow: EventRow, evidenceRows: EvidenceRow[]): 
         metadata: (row.metadata as Record<string, unknown> | null) ?? undefined
       }))
   };
+}
+
+/** Same as toStoredEvent but also carries the internal database id - see EventRecord's doc comment. */
+export function toEventRecord(eventRow: EventRow, evidenceRows: EvidenceRow[]): EventRecord {
+  return { id: eventRow.id, ...toStoredEvent(eventRow, evidenceRows) };
 }

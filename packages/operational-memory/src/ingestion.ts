@@ -13,7 +13,11 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === UNIQUE_VIOLATION;
 }
 
-async function findExistingEvent(db: NexusDb, tenantId: string, eventId: string) {
+async function findExistingEvent(
+  db: NexusDb,
+  tenantId: string,
+  eventId: string
+): Promise<{ event: ReturnType<typeof toStoredEvent>; internalId: string } | null> {
   const [existing] = await db
     .select()
     .from(schema.events)
@@ -21,7 +25,7 @@ async function findExistingEvent(db: NexusDb, tenantId: string, eventId: string)
     .limit(1);
   if (!existing) return null;
   const evidenceRows = await db.select().from(schema.evidence).where(eq(schema.evidence.eventId, existing.id));
-  return toStoredEvent(existing, evidenceRows);
+  return { event: toStoredEvent(existing, evidenceRows), internalId: existing.id };
 }
 
 async function insertEventWithinTransaction(
@@ -59,6 +63,11 @@ async function insertEventWithinTransaction(
       payload: input.payload,
       correlationId: input.correlationId ?? null,
       parentEventId: input.parentEventId ?? null,
+      entityId: input.entityId ?? null,
+      deviceId: input.deviceId ?? null,
+      sessionId: input.sessionId ?? null,
+      traceId: input.traceId ?? null,
+      requestId: input.requestId ?? null,
       tags: input.tags,
       idempotencyKey: idempotencyKey ?? null
     })
@@ -94,7 +103,7 @@ async function insertEventWithinTransaction(
     requestId: requestId ?? null
   });
 
-  return toStoredEvent(eventRow!, evidenceRows);
+  return { event: toStoredEvent(eventRow!, evidenceRows), internalId: eventRow!.id };
 }
 
 /**
@@ -111,13 +120,13 @@ export async function ingestEvent(
 ): Promise<IngestEventResult> {
   const existing = await findExistingEvent(db, tenant.tenantId, input.eventId);
   if (existing) {
-    return { event: existing, idempotent: true };
+    return { event: existing.event, internalId: existing.internalId, idempotent: true };
   }
 
   const receivedAt = new Date();
 
   try {
-    const event = await db.transaction((tx) =>
+    const { event, internalId } = await db.transaction((tx) =>
       insertEventWithinTransaction(
         tx as unknown as NexusDb,
         tenant,
@@ -127,7 +136,7 @@ export async function ingestEvent(
         options.idempotencyKey
       )
     );
-    return { event, idempotent: false };
+    return { event, internalId, idempotent: false };
   } catch (error) {
     if (isUniqueViolation(error)) {
       // Lost a race with a concurrent identical submission - the winner's
@@ -135,7 +144,7 @@ export async function ingestEvent(
       // than surfacing an error for what is, from the caller's point of
       // view, a successful (if duplicate) submission.
       const raceWinner = await findExistingEvent(db, tenant.tenantId, input.eventId);
-      if (raceWinner) return { event: raceWinner, idempotent: true };
+      if (raceWinner) return { event: raceWinner.event, internalId: raceWinner.internalId, idempotent: true };
     }
     throw error;
   }
@@ -158,10 +167,10 @@ export async function ingestEventBatch(
     for (const input of inputs) {
       const existing = await findExistingEvent(tx as unknown as NexusDb, tenant.tenantId, input.eventId);
       if (existing) {
-        results.push({ event: existing, idempotent: true });
+        results.push({ event: existing.event, internalId: existing.internalId, idempotent: true });
         continue;
       }
-      const event = await insertEventWithinTransaction(
+      const { event, internalId } = await insertEventWithinTransaction(
         tx as unknown as NexusDb,
         tenant,
         input,
@@ -169,7 +178,7 @@ export async function ingestEventBatch(
         options.requestId,
         undefined
       );
-      results.push({ event, idempotent: false });
+      results.push({ event, internalId, idempotent: false });
     }
     return results;
   });

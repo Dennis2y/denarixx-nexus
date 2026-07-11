@@ -1,8 +1,24 @@
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import type { ApiSuccess, ApiError } from "@denarixx/shared-types";
 import type { StoredEvent, IngestEventResult } from "@denarixx/operational-memory";
 import { handleEventSubmission, handleEventBatchSubmission } from "../services/eventIngestion.js";
 import { parseListEventsQuery } from "../services/eventQuery.js";
+
+/**
+ * Hands a freshly-ingested event to the stream processor for
+ * correlate+publish (see lib/streamProcessor.ts) - fire-and-forget from the
+ * route's point of view, never awaited, so it cannot add latency to the
+ * ingestion response. Idempotent replays are deliberately *not*
+ * re-enqueued: the event was already processed the first time it was
+ * ingested, and correlateEvent's idempotency guarantee (see
+ * packages/incident-intelligence/src/correlate.ts) makes re-enqueueing
+ * safe but wasteful, so this skips it as a small efficiency choice, not a
+ * correctness requirement.
+ */
+function enqueueForProcessing(app: FastifyInstance, tenant: { tenantId: string; apiKeyId: string }, result: IngestEventResult) {
+  if (result.idempotent) return;
+  app.streamProcessor.enqueue({ tenant, event: { ...result.event, id: result.internalId } });
+}
 
 function validationErrorBody(requestId: string, issues: unknown): ApiError {
   return {
@@ -21,6 +37,7 @@ export const eventRoutes: FastifyPluginAsync = async (app) => {
     const idempotencyKeyHeader = request.headers["idempotency-key"];
     const idempotencyKey = typeof idempotencyKeyHeader === "string" ? idempotencyKeyHeader : undefined;
 
+    const startedAt = Date.now();
     const outcome = await handleEventSubmission(
       { memory: app.memory, tenant: request.tenant, requestId: request.requestId, idempotencyKey },
       request.body
@@ -35,6 +52,9 @@ export const eventRoutes: FastifyPluginAsync = async (app) => {
       return reply.status(400).send(body);
     }
 
+    app.metrics.recordEventIngested(Date.now() - startedAt);
+    enqueueForProcessing(app, request.tenant, outcome.result);
+
     const body: ApiSuccess<StoredEvent> = {
       success: true,
       data: outcome.result.event,
@@ -44,6 +64,7 @@ export const eventRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post("/api/v1/events/batch", async (request, reply) => {
+    const startedAt = Date.now();
     const outcome = await handleEventBatchSubmission(
       { memory: app.memory, tenant: request.tenant, requestId: request.requestId },
       request.body
@@ -56,6 +77,12 @@ export const eventRoutes: FastifyPluginAsync = async (app) => {
         error: { code, message: "Batch rejected", details: outcome.issues, requestId: request.requestId }
       };
       return reply.status(400).send(body);
+    }
+
+    const perEventLatency = (Date.now() - startedAt) / Math.max(1, outcome.results.length);
+    for (const result of outcome.results) {
+      app.metrics.recordEventIngested(perEventLatency);
+      enqueueForProcessing(app, request.tenant, result);
     }
 
     const body: ApiSuccess<IngestEventResult[]> = { success: true, data: outcome.results };
