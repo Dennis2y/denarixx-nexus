@@ -62,18 +62,28 @@ Event received
    without any LLM; an optional provider interface may later add natural-
    language summarization on top, never as a replacement.
 
-9. **Incident correlation** (Phase 4, `incident-intelligence`) - related
-   events (by correlation ID, system, event type, temporal proximity,
-   shared evidence, tags, deployment linkage) are grouped into an
-   `Incident` with an automatically reconstructed timeline.
+9. **Incident correlation** (Phase 3, `incident-intelligence`) - events
+   sharing at least one correlation key (`systemId`, `entityId`,
+   `deviceId`, `sessionId`, `traceId`, `requestId`, `correlationId`) within
+   a time window are grouped into a correlation group, with a
+   deterministically reconstructed timeline and event graph
+   (event → evidence → related events → correlation group → timeline
+   window). This stage is purely structural grouping - it assigns no risk
+   score, no recommendation, and no severity judgment of its own; those
+   remain later, still-unimplemented stages (5-8 below).
 
 10. **Audit logging** (Phase 2, `operational-memory`) - every state
     transition (recommendation accepted/rejected/completed, incident status
     change) is written to `audit_logs` with who/what/when/why.
 
-11. **Live dashboard update** (Phase 2/5, SSE from `nexus-api` to
-    `nexus-console`) - processed events and any new risk/recommendation/
-    incident data are pushed to connected console clients.
+11. **Live dashboard update** (Phase 3 infrastructure, Phase 5 console
+    wiring) - `nexus-api` now has a real live event bus (SSE at
+    `GET /api/v1/stream`, WebSocket at `GET /ws/events`, both backed by an
+    in-process broadcaster with reconnect replay and backpressure
+    protection - see `architecture.md`) that pushes every ingested event,
+    tagged with its correlation outcome once available. `nexus-console`
+    does not yet consume it - wiring the dashboard UI itself is still
+    Phase 5.
 
 ## Design rule
 
@@ -88,3 +98,16 @@ The pipeline above is documented and the package boundaries that will house
 each stage exist (see `architecture.md`). No stage's real logic is
 implemented yet - that begins in Phase 2 (stages 1-4, 10 partially, 11) and
 continues through Phase 3 (stages 5-8) and Phase 4 (stage 9).
+
+## Phase 3 status
+
+Stage 9 (incident correlation) and the transport half of stage 11 (live
+dashboard update) are now implemented, ahead of the sequencing in the
+paragraph above - the user's Phase 3 instructions explicitly scoped
+streaming and correlation infrastructure into this phase, deliberately
+*before* stages 5-8 (risk/decision/trust/explainability), which remain
+unimplemented. No stage in this phase produces a score, a recommendation,
+or a natural-language judgment of any kind - correlation is deterministic
+key-and-time-window matching only, and the live bus only carries already-
+persisted, already-correlated data. Stages 5-8 are unchanged from Phase 1's
+status: documented, package boundaries exist, no real logic yet.

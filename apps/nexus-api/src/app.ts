@@ -32,6 +32,8 @@ export interface BuildAppDeps {
   incidentIntelligence: IncidentIntelligence;
   /** Cheap connectivity probe used by /ready - injected so tests can fake it. */
   checkDatabase: () => Promise<boolean>;
+  /** Overridable so SSE/WS heartbeat tests don't have to wait 15 real seconds. */
+  streamHeartbeatIntervalMs?: number;
 }
 
 /**
@@ -88,7 +90,7 @@ export async function buildApp(env: NexusEnv, logger: pino.Logger, deps: BuildAp
   await app.register(correlationRoutes);
   await app.register(replayRoutes);
   await app.register(metricsRoutes);
-  await app.register(streamRoutes);
+  await app.register(streamRoutes, { heartbeatIntervalMs: deps.streamHeartbeatIntervalMs });
 
   return app;
 }

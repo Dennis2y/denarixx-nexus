@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { WebSocket } from "@fastify/websocket";
 import type { BroadcastMessage, StreamFilter } from "../lib/eventBroadcaster.js";
 
-const HEARTBEAT_INTERVAL_MS = 15_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 
 function filterFromQuery(query: unknown): StreamFilter {
   const q = (query ?? {}) as Record<string, string | undefined>;
@@ -31,7 +31,14 @@ function filterFromQuery(query: unknown): StreamFilter {
  * equivalent standard reconnect protocol, so it does not attempt replay -
  * a WS client that needs gap recovery should call the Replay API instead.
  */
-export const streamRoutes: FastifyPluginAsync = async (app) => {
+export interface StreamRoutesOptions {
+  /** Overridable for tests - production keeps the default 15s cadence. */
+  heartbeatIntervalMs?: number;
+}
+
+export const streamRoutes: FastifyPluginAsync<StreamRoutesOptions> = async (app, opts) => {
+  const heartbeatIntervalMs = opts.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+
   app.get("/api/v1/stream", async (request, reply) => {
     const filter = filterFromQuery(request.query);
     const tenantId = request.tenant.tenantId;
@@ -75,7 +82,7 @@ export const streamRoutes: FastifyPluginAsync = async (app) => {
 
     const heartbeat = setInterval(() => {
       reply.raw.write(": heartbeat\n\n");
-    }, HEARTBEAT_INTERVAL_MS);
+    }, heartbeatIntervalMs);
 
     const cleanup = () => {
       closed = true;
@@ -110,7 +117,7 @@ export const streamRoutes: FastifyPluginAsync = async (app) => {
       if (socket.readyState === socket.OPEN) {
         socket.ping();
       }
-    }, HEARTBEAT_INTERVAL_MS);
+    }, heartbeatIntervalMs);
 
     const cleanup = () => {
       clearInterval(heartbeat);

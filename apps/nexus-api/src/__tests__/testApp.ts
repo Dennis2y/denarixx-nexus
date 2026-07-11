@@ -16,12 +16,17 @@ const baseTestEnv = {
   NEXUS_WORKER_POLL_INTERVAL_MS: "2000"
 };
 
+export interface CreateTestAppOptions {
+  /** Overridden in stream/heartbeat tests so they don't wait 15 real seconds. */
+  streamHeartbeatIntervalMs?: number;
+}
+
 /**
  * Full HTTP-level test harness: a real Fastify app (via buildApp) wired to
  * a PGlite-backed operational memory instance, with one tenant + API key
  * pre-seeded so tests can authenticate immediately.
  */
-export async function createTestApp() {
+export async function createTestApp(options: CreateTestAppOptions = {}) {
   const { db, close: closeDb } = await createTestDatabase();
   const memory = createOperationalMemory(db);
   const incidentIntelligence = createIncidentIntelligence(db);
@@ -42,7 +47,8 @@ export async function createTestApp() {
   const app = await buildApp(env, pino({ level: "silent" }), {
     memory,
     incidentIntelligence,
-    checkDatabase: async () => true
+    checkDatabase: async () => true,
+    streamHeartbeatIntervalMs: options.streamHeartbeatIntervalMs
   });
 
   return {
@@ -61,4 +67,15 @@ export async function createTestApp() {
 
 export function authHeader(apiKeyPlaintext: string) {
   return { authorization: `Bearer ${apiKeyPlaintext}` };
+}
+
+/**
+ * Binds the app to a real ephemeral TCP port. Needed for SSE and WebSocket
+ * tests specifically - `.inject()` cannot exercise a hijacked streaming
+ * response or a real socket upgrade, both of which require an actual
+ * listening server.
+ */
+export async function listen(app: Awaited<ReturnType<typeof createTestApp>>["app"]): Promise<string> {
+  const address = await app.listen({ port: 0, host: "127.0.0.1" });
+  return address;
 }
