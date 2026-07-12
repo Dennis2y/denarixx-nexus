@@ -280,6 +280,9 @@ importers:
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../event-schema
+      '@denarixx/explanation-models':
+        specifier: workspace:*
+        version: link:../explanation-models
       '@denarixx/risk-models':
         specifier: workspace:*
         version: link:../risk-models

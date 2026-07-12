@@ -1,6 +1,21 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { createTestDatabase } from "../testing.js";
-import { tenants, systems, events, evidence, riskAssessments, decisionAssessments, decisionOptions } from "../schema/index.js";
+import {
+  tenants,
+  systems,
+  events,
+  evidence,
+  riskAssessments,
+  decisionAssessments,
+  decisionOptions,
+  explanations,
+  reasoningSteps,
+  evidenceLinks,
+  ruleMatches,
+  policyMatches,
+  decisionTraces,
+  riskTraces
+} from "../schema/index.js";
 import { eq } from "drizzle-orm";
 
 describe("database schema (against PGlite, running the real migrations)", () => {
@@ -269,5 +284,280 @@ describe("database schema (against PGlite, running the real migrations)", () => 
         executionConstraints: { requiresMaintenanceWindow: false, prerequisiteActions: [], estimatedDurationMinutes: null, notes: "" }
       })
     ).rejects.toThrow();
+  });
+
+  it("applies the Phase 6 explainability tables' migrations and allows a full explanation -> reasoning step -> evidence link write", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    const [tenant] = await db.insert(tenants).values({ name: "Acme Ops", slug: "acme-ops-explain" }).returning();
+    const [system] = await db
+      .insert(systems)
+      .values({ tenantId: tenant!.id, systemKey: "reactor-control", edition: "software-operations" })
+      .returning();
+
+    const [risk] = await db
+      .insert(riskAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskType: "test-risk",
+        category: "Operational",
+        riskLevel: "HIGH",
+        riskScore: 70,
+        confidence: 0.8,
+        summary: "test risk summary",
+        recommendation: "test risk recommendation",
+        reasoningTrace: []
+      })
+      .returning();
+    expect(risk?.id).toBeTruthy();
+
+    const [explanation] = await db
+      .insert(explanations)
+      .values({
+        tenantId: tenant!.id,
+        subjectType: "risk_assessment",
+        subjectId: risk!.id,
+        riskAssessmentId: risk!.id,
+        systemId: system!.systemKey,
+        summary: "Explanation summary",
+        narrativeExecutive: "Executive narrative",
+        narrativeTechnical: "Technical narrative",
+        narrativeOperator: "Operator narrative",
+        narrativeAuditor: "Auditor narrative",
+        narrativeDeveloperSummary: "Developer narrative",
+        reasoningChain: [],
+        evidenceLinks: [],
+        ruleMatches: [],
+        policyMatches: [],
+        visualGraphs: [],
+        confidence: 0.8,
+        evidenceCompleteness: 1,
+        generatorVersion: "1.0.0"
+      })
+      .returning();
+    expect(explanation?.id).toBeTruthy();
+
+    const [step] = await db
+      .insert(reasoningSteps)
+      .values({
+        explanationId: explanation!.id,
+        tenantId: tenant!.id,
+        stepOrder: 0,
+        traceType: "risk",
+        description: "Risk rule matched",
+        detail: {}
+      })
+      .returning();
+    expect(step?.id).toBeTruthy();
+
+    await db.insert(evidenceLinks).values({
+      explanationId: explanation!.id,
+      tenantId: tenant!.id,
+      reasoningStepId: step!.id,
+      sourceType: "risk_assessment",
+      sourceId: risk!.id,
+      description: "Cites the underlying risk assessment"
+    });
+
+    const storedLinks = await db.select().from(evidenceLinks).where(eq(evidenceLinks.explanationId, explanation!.id));
+    expect(storedLinks).toHaveLength(1);
+    expect(storedLinks[0]?.sourceType).toBe("risk_assessment");
+  });
+
+  it("enforces the (tenantId, subjectType, subjectId) uniqueness constraint on explanations", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    const [tenant] = await db.insert(tenants).values({ name: "T", slug: "t-explain-uniq" }).returning();
+    const [system] = await db
+      .insert(systems)
+      .values({ tenantId: tenant!.id, systemKey: "sys-1", edition: "software-operations" })
+      .returning();
+    const [risk] = await db
+      .insert(riskAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskType: "test-risk",
+        category: "Operational",
+        riskLevel: "MEDIUM",
+        riskScore: 50,
+        confidence: 0.6,
+        summary: "s",
+        recommendation: "r",
+        reasoningTrace: []
+      })
+      .returning();
+
+    const explanationRow = {
+      tenantId: tenant!.id,
+      subjectType: "risk_assessment" as const,
+      subjectId: risk!.id,
+      riskAssessmentId: risk!.id,
+      systemId: system!.systemKey,
+      summary: "s",
+      narrativeExecutive: "e",
+      narrativeTechnical: "t",
+      narrativeOperator: "o",
+      narrativeAuditor: "a",
+      narrativeDeveloperSummary: "d",
+      reasoningChain: [],
+      evidenceLinks: [],
+      ruleMatches: [],
+      policyMatches: [],
+      visualGraphs: [],
+      confidence: 0.5,
+      evidenceCompleteness: 0.5,
+      generatorVersion: "1.0.0"
+    };
+
+    await db.insert(explanations).values(explanationRow);
+    await expect(db.insert(explanations).values(explanationRow)).rejects.toThrow();
+  });
+
+  it("rejects an evidence_links row referencing a non-existent explanation (FK integrity)", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    await expect(
+      db.insert(evidenceLinks).values({
+        explanationId: "00000000-0000-0000-0000-000000000000",
+        tenantId: "00000000-0000-0000-0000-000000000000",
+        sourceType: "event",
+        sourceId: "evt-orphan",
+        description: "orphan evidence link"
+      })
+    ).rejects.toThrow();
+  });
+
+  it("allows a full explanation -> rule_matches / policy_matches / decision_traces / risk_traces write for a decision-subject explanation", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    const [tenant] = await db.insert(tenants).values({ name: "Acme Ops", slug: "acme-ops-explain-2" }).returning();
+    const [system] = await db
+      .insert(systems)
+      .values({ tenantId: tenant!.id, systemKey: "reactor-control", edition: "software-operations" })
+      .returning();
+    const [risk] = await db
+      .insert(riskAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskType: "test-risk",
+        category: "Operational",
+        riskLevel: "HIGH",
+        riskScore: 70,
+        confidence: 0.8,
+        summary: "s",
+        recommendation: "r",
+        reasoningTrace: []
+      })
+      .returning();
+    const [decision] = await db
+      .insert(decisionAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskAssessmentId: risk!.id,
+        decisionType: "Restart",
+        decisionScore: 65,
+        confidence: 0.7,
+        priority: "HIGH",
+        recommendedAction: { decisionType: "Restart" },
+        alternativeActions: [],
+        reasoningTrace: [],
+        supportingEvidence: [],
+        tradeOffAnalysis: [],
+        estimatedImpact: "Service restored within minutes",
+        estimatedCost: 0.2,
+        estimatedBenefit: 0.8,
+        estimatedRiskReduction: 0.6,
+        requiredApprovals: [],
+        rollbackStrategy: "Revert to previous known-good state",
+        executionConstraints: { requiresMaintenanceWindow: false, prerequisiteActions: [], estimatedDurationMinutes: 5, notes: "" }
+      })
+      .returning();
+
+    const [explanation] = await db
+      .insert(explanations)
+      .values({
+        tenantId: tenant!.id,
+        subjectType: "decision_assessment",
+        subjectId: decision!.id,
+        decisionAssessmentId: decision!.id,
+        systemId: system!.systemKey,
+        summary: "s",
+        narrativeExecutive: "e",
+        narrativeTechnical: "t",
+        narrativeOperator: "o",
+        narrativeAuditor: "a",
+        narrativeDeveloperSummary: "d",
+        reasoningChain: [],
+        evidenceLinks: [],
+        ruleMatches: [],
+        policyMatches: [],
+        visualGraphs: [],
+        confidence: 0.7,
+        evidenceCompleteness: 0.9,
+        generatorVersion: "1.0.0"
+      })
+      .returning();
+
+    await db.insert(ruleMatches).values({
+      explanationId: explanation!.id,
+      tenantId: tenant!.id,
+      ruleName: "snapshot rule",
+      riskType: "test-risk",
+      category: "Operational",
+      matched: true,
+      conditionSummary: "condition summary"
+    });
+
+    await db.insert(policyMatches).values({
+      explanationId: explanation!.id,
+      tenantId: tenant!.id,
+      policyName: "snapshot policy",
+      effect: "require_approval",
+      matched: true,
+      blocked: false,
+      requiredApprovalRoles: ["operator"]
+    });
+
+    await db.insert(decisionTraces).values({
+      explanationId: explanation!.id,
+      tenantId: tenant!.id,
+      decisionAssessmentId: decision!.id,
+      stepOrder: 0,
+      stepKind: "risk_assessment_reviewed",
+      description: "Reviewed the underlying risk assessment"
+    });
+
+    await db.insert(riskTraces).values({
+      explanationId: explanation!.id,
+      tenantId: tenant!.id,
+      riskAssessmentId: risk!.id,
+      stepOrder: 0,
+      stepKind: "rule_matched",
+      description: "Rule matched"
+    });
+
+    const storedRuleMatches = await db.select().from(ruleMatches).where(eq(ruleMatches.explanationId, explanation!.id));
+    const storedPolicyMatches = await db
+      .select()
+      .from(policyMatches)
+      .where(eq(policyMatches.explanationId, explanation!.id));
+    const storedDecisionTraces = await db
+      .select()
+      .from(decisionTraces)
+      .where(eq(decisionTraces.explanationId, explanation!.id));
+    const storedRiskTraces = await db.select().from(riskTraces).where(eq(riskTraces.explanationId, explanation!.id));
+
+    expect(storedRuleMatches).toHaveLength(1);
+    expect(storedPolicyMatches).toHaveLength(1);
+    expect(storedDecisionTraces).toHaveLength(1);
+    expect(storedRiskTraces).toHaveLength(1);
   });
 });

@@ -36,6 +36,13 @@
       "when": 1783849772859,
       "tag": "0004_bitter_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1783859792961,
+      "tag": "0005_slim_jack_flag",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ import { evidenceLinkSchema } from "./evidenceSource.js";
 import { reasoningChainSchema } from "./reasoningTrace.js";
 import { ruleMatchSchema } from "./ruleMatch.js";
 import { policyMatchSchema } from "./policyMatch.js";
-import { narrativeAudienceSchema } from "./narrative.js";
+import type { narrativeAudienceSchema } from "./narrative.js";
 import { visualGraphSchema } from "./graph.js";
 
 /**
