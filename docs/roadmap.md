@@ -10,12 +10,18 @@ automotive, or other safety-critical production use.
 
 ## Execution phases
 
-1. **Foundation** - monorepo, package boundaries, config, tooling. *(this
-   phase)*
+1. **Foundation** - monorepo, package boundaries, config, tooling.
 2. **Event platform** - event schema, database schema/migrations, Event
    Gateway, Operational Memory.
-3. **Intelligence** - Risk, Decision, Trust, Explainability.
-4. **Incidents** - correlation and timeline reconstruction.
+3. **Incidents** *(executed before phase 4, reordered from the plan
+   below)* - correlation and timeline reconstruction, live event bus,
+   replay, metrics.
+4. **Intelligence: Risk** *(executed as phase 4)* - Risk Intelligence
+   Engine (deterministic rule evaluation, weighted scoring, evidence,
+   explanation), background evaluation worker. Decision, Trust, and
+   Explainability as their own generalized stages remain future phases -
+   see `intelligence-pipeline.md`'s Phase 4 status for exactly which slice
+   of each Risk Intelligence already covers.
 5. **Console** - all eight required pages wired to live API data.
 6. **Software Operations demo** - five scenarios, simulator, seed data.
 7. **Final quality review** - build/lint/typecheck/test pass, security pass,

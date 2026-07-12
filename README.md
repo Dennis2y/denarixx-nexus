@@ -25,7 +25,7 @@ production use.**
 See `docs/roadmap.md` for the full phase plan and future integration paths
 (Aura & Terra, AERIS, Vision AI, Africa AI, and future industry editions).
 
-## Status: Phase 2 (Event Platform)
+## Status: Phase 4 (Risk Intelligence Engine)
 
 **Phase 1 (Foundation):** pnpm workspace with every package/app/edition/
 integration boundary from the required structure; shared environment
@@ -37,7 +37,7 @@ until Phase 5 wires real data); `nexus-worker` boots under the shared env
 contract; `docker-compose.yml` for local Postgres; root tooling (strict
 TypeScript, ESLint, Prettier, Vitest).
 
-**Phase 2 (Event Platform), on `feature/phase-2-event-platform`:**
+**Phase 2 (Event Platform):**
 
 - `@denarixx/event-schema`: strict Zod `NexusEvent`/`NexusEvidence`
   schemas, with a separate input schema (no client-supplied `receivedAt`).
@@ -56,14 +56,63 @@ TypeScript, ESLint, Prettier, Vitest).
   `docs/architecture.md` for why, and `docker-compose.yml` +
   `pnpm db:migrate` for verifying against real Postgres.
 
-Packages that own later-phase logic (`risk-intelligence`,
-`decision-intelligence`, `trust-intelligence`, `explainability`,
-`incident-intelligence`) still only export a `PACKAGE_NAME` constant plus
-a passing test - deliberately, per the phased approach.
+**Phase 3 (Streaming, Correlation, Replay, Metrics):**
 
-Not yet implemented: all intelligence modules, incident correlation, live
-SSE streaming, the Software Operations demo scenarios, and real console
-data wiring. See `docs/roadmap.md`.
+- `@denarixx/incident-intelligence`: deterministic correlation of events
+  sharing a key (`systemId`, `entityId`, `deviceId`, `sessionId`,
+  `traceId`, `requestId`, `correlationId`) within a time window, plus the
+  Timeline Engine and Event Graph reads.
+- `nexus-api` gained a live event bus (SSE `GET /api/v1/stream`,
+  WebSocket `GET /ws/events`) via an in-process stream processor and
+  broadcaster, a Replay API (`GET /api/v1/events/replay`), and real
+  measured metrics (`GET /api/v1/metrics`).
+- This phase was deliberately infrastructure-only: no risk scoring, no
+  recommendations, no trust scoring, and no natural-language explanation.
+
+**Phase 4 (Risk Intelligence Engine), on `feature/phase-4-risk-intelligence`:**
+
+- Five new packages implement the first real intelligence layer -
+  deterministic, rule-based, and fully explainable, with **no LLM and no
+  generative AI anywhere in the stack**:
+  - `@denarixx/risk-models` - Zod types/schemas for `RiskAssessment`, the
+    `ConditionNode` rule DSL, scoring weights/thresholds, evidence, and
+    reasoning-trace steps.
+  - `@denarixx/risk-rules` - a generic interpreter for stored
+    AND/OR/NOT condition trees (no rule's specific thresholds live in
+    code, only this interpreter does).
+  - `@denarixx/risk-scoring` - a deterministic, weighted 0-100 scoring
+    formula across 9 named factors, plus independent confidence
+    computation.
+  - `@denarixx/risk-explanations` - template-filled (never model-called)
+    summaries, recommendations, and structured reasoning traces.
+  - `@denarixx/risk-engine` - orchestrates rule evaluation, scoring,
+    evidence gathering, and transactional persistence against 6 new
+    database tables; exposes on-demand evaluation, reads, rule CRUD, and
+    safe historical replay.
+- `nexus-api` gained `POST /api/v1/risk/evaluate`,
+  `POST /api/v1/risk/evaluate/batch`, `GET /api/v1/risk`,
+  `GET /api/v1/risk/:riskId`, `GET /api/v1/risk/:riskId/evidence`, and
+  `GET /api/v1/risk/:riskId/history`.
+- `nexus-worker` now runs an automatic background evaluation loop over
+  every event not yet risk-evaluated (`events.riskEvaluatedAt IS NULL`),
+  across every tenant, isolating per-event/per-tenant failures so one bad
+  rule or event never stalls the whole queue. `scripts/replay-risk.ts`
+  re-runs evaluation over already-ingested historical events.
+- See `docs/api.md`, `docs/architecture.md`, and
+  `docs/intelligence-pipeline.md` for the full design, and `docs/roadmap.md`
+  for what's still ahead.
+
+Packages that own later-phase logic (`decision-intelligence`,
+`trust-intelligence`, `explainability`) still only export a
+`PACKAGE_NAME` constant plus a passing test - deliberately, per the phased
+approach. Risk Intelligence's own recommendation/confidence/reasoning
+fields cover a risk-scoped slice of what those three packages will
+eventually generalize; see `docs/intelligence-pipeline.md`'s Phase 4
+status for the precise boundary.
+
+Not yet implemented: decision recommendation and trust scoring as their
+own generalized pipeline stages, the Software Operations demo scenarios,
+and real console data wiring. See `docs/roadmap.md`.
 
 ## Architecture
 
@@ -108,6 +157,7 @@ pnpm typecheck     # tsc --noEmit across the whole workspace
 pnpm db:generate   # generate Drizzle migrations from the schema
 pnpm db:migrate    # apply migrations to DATABASE_URL
 pnpm db:seed       # idempotently seed a dev tenant + API key (see below)
+pnpm risk:replay   # replay historical risk evaluation for one tenant (see below)
 pnpm demo          # run the Software Operations demo scenarios (Phase 6+)
 ```
 
@@ -122,6 +172,12 @@ curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" http://localhost:4000/ap
 `pnpm demo` still exits with a clear "not implemented yet" message - real
 demo scenarios land in Phase 6.
 
+`pnpm risk:replay -- --tenant=<slug> [--systemId=<id>] [--from=<ISO>] [--to=<ISO>]`
+re-runs Risk Intelligence's deterministic evaluation over already-ingested
+events for one tenant, oldest first. Safe to run repeatedly - re-evaluating
+an event that already produced an assessment updates it in place rather
+than duplicating it (see `docs/api.md`'s Phase 4 section).
+
 ## Demo workflow (once Phase 6 lands)
 
 `pnpm demo` will drive all five Software Operations scenarios through the
@@ -131,8 +187,11 @@ the same code path real integrations use, not hardcoded fixture data.
 
 ## Limitations
 
-- Deterministic, rule-based risk analysis only - no machine-learning model
-  exists in this version, and none is claimed.
+- Deterministic, rule-based risk analysis only (implemented in Phase 4) -
+  no machine-learning model exists in this version, and none is claimed.
+  Decision recommendation and trust scoring as their own generalized
+  pipeline stages (beyond the risk-scoped recommendation/confidence
+  already on every `RiskAssessment`) are not yet implemented.
 - Development API-key auth only - real authentication (OAuth/OIDC, per-key
   scoping, rotation) is a future phase; the mechanism is abstracted so it
   can be swapped without touching route handlers.

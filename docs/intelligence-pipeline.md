@@ -40,10 +40,14 @@ Event received
    database schema). This is the point of no return: after this stage, the
    event is queryable even if every later stage fails.
 
-5. **Risk analysis** (Phase 3, `risk-intelligence`) - deterministic,
-   rule-based detection (threshold breaches, repeated events, missing data,
-   conflicting evidence, frequency anomalies). Produces zero or more
-   `RiskAssessment` records with a documented, reproducible score formula.
+5. **Risk analysis** (Phase 4, `risk-models`/`risk-rules`/`risk-scoring`/
+   `risk-explanations`/`risk-engine`) - deterministic, rule-based detection
+   (threshold breaches, sensor disagreement, repeated/correlated events,
+   configurable AND/OR/NOT condition trees). Produces zero or more
+   `RiskAssessment` records with a documented, reproducible 9-factor
+   weighted score formula, full evidence citations, and a structured
+   reasoning trace. See `architecture.md`'s "Phase 4 status" for the full
+   design.
 
 6. **Decision recommendation** (Phase 3, `decision-intelligence`) - turns
    each risk assessment into one or more concrete, ranked
@@ -96,8 +100,7 @@ human can trace exactly why NEXUS concluded what it did.
 
 The pipeline above is documented and the package boundaries that will house
 each stage exist (see `architecture.md`). No stage's real logic is
-implemented yet - that begins in Phase 2 (stages 1-4, 10 partially, 11) and
-continues through Phase 3 (stages 5-8) and Phase 4 (stage 9).
+implemented yet.
 
 ## Phase 3 status
 
@@ -109,5 +112,47 @@ streaming and correlation infrastructure into this phase, deliberately
 unimplemented. No stage in this phase produces a score, a recommendation,
 or a natural-language judgment of any kind - correlation is deterministic
 key-and-time-window matching only, and the live bus only carries already-
-persisted, already-correlated data. Stages 5-8 are unchanged from Phase 1's
-status: documented, package boundaries exist, no real logic yet.
+persisted, already-correlated data. Stages 5-8 were unchanged from Phase
+1's status at the end of Phase 3: documented, package boundaries exist, no
+real logic yet. Stage 5 gained real logic in Phase 4 (see below); stages
+6-8 remain in that Phase 1 state.
+
+## Phase 4 status
+
+Stage 5 (risk analysis) is now implemented - deterministic, rule-based,
+evidence-backed, with no LLM or generative AI involved anywhere (see
+`architecture.md`'s "Phase 4 status" for the full rule engine, scoring
+formula, evidence model, and explanation model design). Every
+`RiskAssessment` also carries a `recommendation` string and a `confidence`
+score, which cover a **risk-scoped slice** of what stages 6 and 7 will
+eventually generalize:
+
+- **Stage 6 (decision recommendation)** as originally scoped is a
+  *ranked, cross-risk* set of `NexusRecommendation`s with its own
+  accept/reject/complete lifecycle (see `api.md`'s "Planned for later
+  phases"). Phase 4's `recommendation` field is a single deterministic
+  template string scoped to *one* risk assessment's level - useful on its
+  own, but not the generalized, rankable, stateful entity stage 6
+  describes. `decision-intelligence` remains unimplemented.
+- **Stage 7 (trust scoring)** as originally scoped is a standalone
+  `TrustAssessment` (evidence quantity, source reliability, agreement,
+  freshness, conflicts) attachable to *any* risk assessment or
+  recommendation. Phase 4's `confidence` field is its nearest analogue -
+  computed from evidence quantity and quality, independent of the risk
+  score itself - but it is a property of the risk assessment, not a
+  separate, reusable trust-scoring stage. `trust-intelligence` remains
+  unimplemented.
+- **Stage 8 (explanation generation)** as originally scoped answers eight
+  specific questions as its own structured record, independent of risk.
+  Phase 4's `reasoningTrace`/`summary` cover the risk-specific subset of
+  those questions (why, which evidence, which rule, which events, which
+  correlations) but not the full generic explainability contract (missing
+  information, inaction consequence, ranking rationale across multiple
+  candidates). `explainability` remains unimplemented.
+
+Stage 9 (incident correlation, Phase 3) and stage 5 (risk analysis, Phase
+4) now compose cleanly: risk evaluation reads a triggering event's
+correlation group (via `incident-intelligence`) as part of its context,
+and `correlationSize`/`fieldVariance`-across-group-members are two of
+Phase 4's own scoring/rule inputs - correlation informs risk, but risk
+adds no fields back onto a correlation group itself.

@@ -27,7 +27,8 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
 
   NEXUS_DEV_SEED_API_KEY: z.string().min(8).optional(),
-  NEXUS_WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000)
+  NEXUS_WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+  NEXUS_WORKER_RISK_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(50)
 });
 
 export type NexusEnv = z.infer<typeof envSchema>;
