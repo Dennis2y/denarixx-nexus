@@ -3,8 +3,10 @@ import { loadEnv } from "@denarixx/config";
 import { createDatabaseClient } from "@denarixx/database";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { createDecisionEngine } from "@denarixx/decision-engine";
+import { createExplainabilityEngine } from "@denarixx/explainability-engine";
 import { runRiskEvaluationCycle } from "./riskPolling/cycle.js";
 import { runDecisionEvaluationCycle } from "./decisionPolling/cycle.js";
+import { runExplanationGenerationCycle } from "./explainPolling/cycle.js";
 
 /**
  * nexus-worker is the home for background/async processing that should not
@@ -30,6 +32,12 @@ import { runDecisionEvaluationCycle } from "./decisionPolling/cycle.js";
  * risk assessment's *first* evaluation is always picked up; a
  * subsequent re-evaluation of an already-decided risk assessment is
  * not automatically re-queued in Phase 5).
+ *
+ * Phase 6 scope: automatic Explainability Engine generation, polling
+ * both `risk_assessments.explainedAt IS NULL` and
+ * `decision_assessments.explainedAt IS NULL` on the same fixed interval
+ * - see explainPolling/cycle.ts for the full rationale and the one
+ * carried-over staleness caveat.
  */
 async function main() {
   const env = loadEnv();
@@ -45,22 +53,27 @@ async function main() {
   const { db, queryClient } = createDatabaseClient(env.DATABASE_URL);
   const riskEngine = createRiskEngine(db);
   const decisionEngine = createDecisionEngine(db);
+  const explainabilityEngine = createExplainabilityEngine(db);
 
   logger.info(
     {
       intervalMs: env.NEXUS_WORKER_POLL_INTERVAL_MS,
       riskBatchSize: env.NEXUS_WORKER_RISK_BATCH_SIZE,
-      decisionBatchSize: env.NEXUS_WORKER_DECISION_BATCH_SIZE
+      decisionBatchSize: env.NEXUS_WORKER_DECISION_BATCH_SIZE,
+      explainBatchSize: env.NEXUS_WORKER_EXPLAIN_BATCH_SIZE
     },
     "nexus-worker started"
   );
 
-  // Two independent in-flight guards - a slow decision cycle (which reads
+  // Three independent in-flight guards - a slow decision cycle (which reads
   // risk assessments risk-evaluation itself just produced) must not be
-  // blocked waiting on a slow risk cycle, and vice versa; they poll
-  // different queues and share nothing but the same timer tick.
+  // blocked waiting on a slow risk cycle, and an explanation cycle (which
+  // reads both risk and decision assessments) must not be blocked on
+  // either; they poll different queues and share nothing but the same
+  // timer tick.
   let riskCycleInFlight = false;
   let decisionCycleInFlight = false;
+  let explainCycleInFlight = false;
 
   const tick = () => {
     // Guards against a slow cycle overlapping with the next timer fire -
@@ -89,6 +102,19 @@ async function main() {
         })
         .finally(() => {
           decisionCycleInFlight = false;
+        });
+    }
+
+    if (explainCycleInFlight) {
+      logger.debug("skipping tick - previous explanation generation cycle still in flight");
+    } else {
+      explainCycleInFlight = true;
+      runExplanationGenerationCycle(db, explainabilityEngine, logger, env.NEXUS_WORKER_EXPLAIN_BATCH_SIZE)
+        .catch((err) => {
+          logger.error({ err }, "explanation generation cycle failed unexpectedly");
+        })
+        .finally(() => {
+          explainCycleInFlight = false;
         });
     }
   };

@@ -6,6 +6,7 @@ import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { DEFAULT_RISK_RULES } from "@denarixx/risk-rules";
 import { createDecisionEngine } from "@denarixx/decision-engine";
+import { createExplainabilityEngine } from "@denarixx/explainability-engine";
 import { DEFAULT_DECISION_POLICIES } from "@denarixx/decision-policies";
 import { __resetEnvCacheForTests, loadEnv } from "@denarixx/config";
 import { buildApp } from "../app.js";
@@ -36,6 +37,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
   const incidentIntelligence = createIncidentIntelligence(db);
   const riskEngine = createRiskEngine(db);
   const decisionEngine = createDecisionEngine(db);
+  const explainabilityEngine = createExplainabilityEngine(db);
 
   const [tenant] = await db.insert(schema.tenants).values({ name: "Test Tenant", slug: `test-${Date.now()}` }).returning();
   const { plaintext, hash, prefix } = generateApiKey();
@@ -66,6 +68,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
     incidentIntelligence,
     riskEngine,
     decisionEngine,
+    explainabilityEngine,
     checkDatabase: async () => true,
     streamHeartbeatIntervalMs: options.streamHeartbeatIntervalMs
   });

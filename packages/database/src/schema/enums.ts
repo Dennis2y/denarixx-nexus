@@ -8,6 +8,13 @@ import {
   DECISION_FEEDBACK_TYPES,
   APPROVAL_STATUSES
 } from "@denarixx/decision-models";
+import {
+  EXPLANATION_SUBJECT_TYPES,
+  REASONING_TRACE_TYPES,
+  EVIDENCE_SOURCE_TYPES,
+  NARRATIVE_AUDIENCES,
+  VISUAL_GRAPH_TYPES
+} from "@denarixx/explanation-models";
 
 /**
  * DB enums are derived from the same const arrays the Zod schema uses
@@ -39,3 +46,14 @@ export const decisionPolicyEffectEnum = pgEnum("decision_policy_effect", DECISIO
 export const decisionFeedbackTypeEnum = pgEnum("decision_feedback_type", DECISION_FEEDBACK_TYPES);
 export const decisionApprovalStatusEnum = pgEnum("decision_approval_status", APPROVAL_STATUSES);
 
+
+/**
+ * Explainability Engine enums - derived from the same const arrays
+ * @denarixx/explanation-models exports, following the identical
+ * never-drift-apart convention every prior phase's enums use above.
+ */
+export const explanationSubjectTypeEnum = pgEnum("explanation_subject_type", EXPLANATION_SUBJECT_TYPES);
+export const reasoningTraceTypeEnum = pgEnum("reasoning_trace_type", REASONING_TRACE_TYPES);
+export const evidenceSourceTypeEnum = pgEnum("evidence_source_type", EVIDENCE_SOURCE_TYPES);
+export const narrativeAudienceEnum = pgEnum("narrative_audience", NARRATIVE_AUDIENCES);
+export const visualGraphTypeEnum = pgEnum("visual_graph_type", VISUAL_GRAPH_TYPES);

@@ -19,6 +19,13 @@ import { decisionHistory } from "./decisionHistory.js";
 import { decisionFeedback } from "./decisionFeedback.js";
 import { decisionSimulations } from "./decisionSimulations.js";
 import { decisionApprovals } from "./decisionApprovals.js";
+import { explanations } from "./explanations.js";
+import { reasoningSteps } from "./reasoningSteps.js";
+import { evidenceLinks } from "./evidenceLinks.js";
+import { ruleMatches } from "./ruleMatches.js";
+import { policyMatches } from "./policyMatches.js";
+import { decisionTraces } from "./decisionTraces.js";
+import { riskTraces } from "./riskTraces.js";
 
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   systems: many(systems),
@@ -75,7 +82,9 @@ export const riskAssessmentsRelations = relations(riskAssessments, ({ one, many 
   annotations: many(riskAnnotations),
   feedback: many(riskFeedback),
   decisions: many(decisionAssessments),
-  simulations: many(decisionSimulations)
+  simulations: many(decisionSimulations),
+  explanations: many(explanations),
+  riskTraces: many(riskTraces)
 }));
 
 export const riskEvidenceRelations = relations(riskEvidence, ({ one }) => ({
@@ -106,7 +115,9 @@ export const decisionAssessmentsRelations = relations(decisionAssessments, ({ on
   history: many(decisionHistory),
   feedback: many(decisionFeedback),
   simulations: many(decisionSimulations),
-  approvals: many(decisionApprovals)
+  approvals: many(decisionApprovals),
+  explanations: many(explanations),
+  decisionTraces: many(decisionTraces)
 }));
 
 export const decisionOptionsRelations = relations(decisionOptions, ({ one }) => ({
@@ -142,3 +153,60 @@ export const decisionApprovalsRelations = relations(decisionApprovals, ({ one })
   apiKey: one(apiKeys, { fields: [decisionApprovals.apiKeyId], references: [apiKeys.id] })
 }));
 
+
+export const explanationsRelations = relations(explanations, ({ one, many }) => ({
+  tenant: one(tenants, { fields: [explanations.tenantId], references: [tenants.id] }),
+  riskAssessment: one(riskAssessments, {
+    fields: [explanations.riskAssessmentId],
+    references: [riskAssessments.id]
+  }),
+  decisionAssessment: one(decisionAssessments, {
+    fields: [explanations.decisionAssessmentId],
+    references: [decisionAssessments.id]
+  }),
+  reasoningSteps: many(reasoningSteps),
+  evidenceLinks: many(evidenceLinks),
+  ruleMatches: many(ruleMatches),
+  policyMatches: many(policyMatches),
+  decisionTraces: many(decisionTraces),
+  riskTraces: many(riskTraces)
+}));
+
+export const reasoningStepsRelations = relations(reasoningSteps, ({ one, many }) => ({
+  explanation: one(explanations, { fields: [reasoningSteps.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [reasoningSteps.tenantId], references: [tenants.id] }),
+  evidenceLinks: many(evidenceLinks)
+}));
+
+export const evidenceLinksRelations = relations(evidenceLinks, ({ one }) => ({
+  explanation: one(explanations, { fields: [evidenceLinks.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [evidenceLinks.tenantId], references: [tenants.id] }),
+  reasoningStep: one(reasoningSteps, { fields: [evidenceLinks.reasoningStepId], references: [reasoningSteps.id] })
+}));
+
+export const ruleMatchesRelations = relations(ruleMatches, ({ one }) => ({
+  explanation: one(explanations, { fields: [ruleMatches.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [ruleMatches.tenantId], references: [tenants.id] }),
+  rule: one(riskRules, { fields: [ruleMatches.ruleId], references: [riskRules.id] })
+}));
+
+export const policyMatchesRelations = relations(policyMatches, ({ one }) => ({
+  explanation: one(explanations, { fields: [policyMatches.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [policyMatches.tenantId], references: [tenants.id] }),
+  policy: one(decisionPolicies, { fields: [policyMatches.policyId], references: [decisionPolicies.id] })
+}));
+
+export const decisionTracesRelations = relations(decisionTraces, ({ one }) => ({
+  explanation: one(explanations, { fields: [decisionTraces.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [decisionTraces.tenantId], references: [tenants.id] }),
+  decisionAssessment: one(decisionAssessments, {
+    fields: [decisionTraces.decisionAssessmentId],
+    references: [decisionAssessments.id]
+  })
+}));
+
+export const riskTracesRelations = relations(riskTraces, ({ one }) => ({
+  explanation: one(explanations, { fields: [riskTraces.explanationId], references: [explanations.id] }),
+  tenant: one(tenants, { fields: [riskTraces.tenantId], references: [tenants.id] }),
+  riskAssessment: one(riskAssessments, { fields: [riskTraces.riskAssessmentId], references: [riskAssessments.id] })
+}));

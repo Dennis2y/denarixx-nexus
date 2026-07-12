@@ -17,7 +17,8 @@
     "@denarixx/database": "workspace:*",
     "@denarixx/risk-engine": "workspace:*",
     "@denarixx/shared-types": "workspace:*",
-    "@denarixx/decision-engine": "workspace:*"
+    "@denarixx/decision-engine": "workspace:*",
+    "@denarixx/explainability-engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -31,6 +32,7 @@
     "@denarixx/risk-models": "workspace:*",
     "@denarixx/event-schema": "workspace:*",
     "@denarixx/decision-models": "workspace:*",
-    "@denarixx/decision-policies": "workspace:*"
+    "@denarixx/decision-policies": "workspace:*",
+    "@denarixx/explanation-models": "workspace:*"
   }
 }

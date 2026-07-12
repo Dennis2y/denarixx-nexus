@@ -29,7 +29,8 @@
     "postgres": "^3.4.5",
     "@denarixx/event-schema": "workspace:*",
     "@denarixx/risk-models": "workspace:*",
-    "@denarixx/decision-models": "workspace:*"
+    "@denarixx/decision-models": "workspace:*",
+    "@denarixx/explanation-models": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

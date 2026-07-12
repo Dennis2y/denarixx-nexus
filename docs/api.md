@@ -518,10 +518,106 @@ returns `409 CONFLICT`.
   same single-instance limitation Phase 3/4 already documented - see
   "Known limitations (Phase 4)" above.
 
+## Implemented in Phase 6 (Explainability)
+
+Everything below shares the same envelope/pagination/auth conventions as
+Phases 2-5. All routes require `Authorization: Bearer <api-key>`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/explain/risk/:riskAssessmentId` | Generates (or refreshes) the full `ExplainabilityReport` for one risk assessment: evidence, reasoning chain, rule matches, five narratives, five visual graphs. |
+| `POST` | `/api/v1/explain/decision/:decisionAssessmentId` | Same, for one decision assessment - the reasoning chain covers both the decision and the risk assessment it reviewed. |
+| `GET` | `/api/v1/explain` | Lists this tenant's explanations. Filters: `subjectType` (`risk_assessment`/`decision_assessment`), `systemId`, `entityId`. Paginated (`page`, `pageSize`). |
+| `GET` | `/api/v1/explain/:explanationId` | Retrieves one explanation in full (all `ExplainabilityReport` fields, including all five narratives and all five visual graphs inline). |
+| `GET` | `/api/v1/explain/:explanationId/reasoning` | The explanation's ordered reasoning chain as real rows, with each step's `evidenceIds` reconstructed from `evidence_links`. |
+| `GET` | `/api/v1/explain/:explanationId/evidence` | Every evidence citation the explanation makes, as real rows. |
+
+A report's `ruleMatches`/`policyMatches`/narratives/visual graphs are
+already inline on the full `GET /:explanationId` response, so they don't
+get their own routes beyond that - the same "route surface matches actual
+need, not one route per field" precedent `decision.ts` established in
+Phase 5. See `architecture.md`'s "Phase 6 status" for the full design and
+`explain.ts`'s own doc comment for this rationale in the code itself.
+
+Explanation generation is **not** triggered automatically by
+`POST /api/v1/risk/evaluate` or `POST /api/v1/decision/evaluate` - it
+happens either via `nexus-worker`'s background poll loop (the normal,
+automatic path for newly-produced risk/decision assessments) or via the
+on-demand routes above. See `architecture.md`'s "Phase 6 status" for why,
+and its sequence diagrams for exactly how each path reaches the same
+`explainability-engine` code.
+
+### `POST /api/v1/explain/risk/:riskAssessmentId`
+
+```bash
+curl -X POST http://localhost:4000/api/v1/explain/risk/3fa85f64-5717-4562-b3fc-2c963f66afa6   -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY"
+```
+
+Response is `ApiSuccess<ExplainabilityReport>`:
+
+```json
+{
+  "explanationId": "...",
+  "tenantId": "...",
+  "subjectType": "risk_assessment",
+  "riskAssessmentId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "decisionAssessmentId": null,
+  "systemId": "reactor-control",
+  "entityId": null,
+  "generatedAt": "2026-07-12T09:00:00.000Z",
+  "updatedAt": "2026-07-12T09:00:00.000Z",
+  "summary": "Explains risk assessment ... (HIGH, score 82) via 4 reasoning step(s) and 3 evidence citation(s).",
+  "reasoningChain": [ "..." ],
+  "evidenceLinks": [ "..." ],
+  "ruleMatches": [ { "ruleId": "...", "ruleName": "High severity", "matched": true, "conditionSummary": "1 of 1 condition(s) matched", "...": "..." } ],
+  "policyMatches": [],
+  "narrativeExecutive": "HIGH risk (82/100) detected on reactor-control: ... No decision has been generated for this risk yet. Overall explanation confidence: 90%.",
+  "narrativeTechnical": "...",
+  "narrativeOperator": "...",
+  "narrativeAuditor": "...",
+  "narrativeDeveloperSummary": "riskId=... decisionId=null generatorVersion=1.0.0 reasoningSteps=4 (rule=1, risk=1, ...) ...",
+  "visualGraphs": [ { "graphType": "decision_tree", "nodes": [ "..." ], "edges": [ "..." ] }, "... four more" ],
+  "confidence": 0.9,
+  "evidenceCompleteness": 1,
+  "contributingFactors": [ "severity (contribution 0.412)", "..." ],
+  "limitations": [],
+  "generatorVersion": "1.0.0"
+}
+```
+
+A `riskAssessmentId` that doesn't exist (or belongs to another tenant)
+returns `404 NOT_FOUND` - the same convention decision's own `/evaluate`
+route uses.
+
+### `GET /api/v1/explain/:explanationId/reasoning`
+
+```bash
+curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY"   http://localhost:4000/api/v1/explain/$EXPLANATION_ID/reasoning
+```
+
+Response is `ApiSuccess<ReasoningStep[]>` - the ordered chain, each step
+tagged with one of the six trace types (`rule`, `risk`, `policy`,
+`decision`, `timeline`, `correlation`) and its own `evidenceIds`.
+
+## Known limitations (Phase 6)
+
+- `risk_assessments.explainedAt`/`decision_assessments.explainedAt` are
+  only cleared to `NULL` (and therefore re-queued by `nexus-worker`) on an
+  assessment's *first* evaluation - the same carried-over staleness
+  caveat Phase 5 documents for `decisionEvaluatedAt`. The on-demand routes
+  above always produce a fresh report regardless.
+- Policy-to-approval attribution on `PolicyMatch.requiredApprovalRoles` is
+  aggregate, not per-policy, when more than one `require_approval` policy
+  matched the same decision - see `architecture.md`'s "Known limitations
+  (Phase 6)" for the full reasoning; surfaced as a `limitations` entry on
+  the affected report itself.
+- The background worker's three polling loops (risk, decision, explain)
+  share the same single-instance limitation Phase 3/4 already documented
+  - see "Known limitations (Phase 4)" above.
+
 ## Planned for later phases
 
-Explainability (`/api/v1/explain/:subjectType/:subjectId`), Trust
-(`/api/v1/trust/:subjectType/:subjectId`), Incidents
+Trust (`/api/v1/trust/:subjectType/:subjectId`), Incidents
 (`/api/v1/incidents`), and Systems (`/api/v1/systems`) endpoints follow
 the same envelope, pagination, and auth pattern. They will be documented
 here as they're implemented, with an OpenAPI document generated from the

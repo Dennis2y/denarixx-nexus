@@ -20,6 +20,13 @@ export { decisionHistory } from "./decisionHistory.js";
 export { decisionFeedback } from "./decisionFeedback.js";
 export { decisionSimulations } from "./decisionSimulations.js";
 export { decisionApprovals } from "./decisionApprovals.js";
+export { explanations } from "./explanations.js";
+export { reasoningSteps } from "./reasoningSteps.js";
+export { evidenceLinks } from "./evidenceLinks.js";
+export { ruleMatches } from "./ruleMatches.js";
+export { policyMatches } from "./policyMatches.js";
+export { decisionTraces } from "./decisionTraces.js";
+export { riskTraces } from "./riskTraces.js";
 export {
   nexusSeverityEnum,
   nexusEvidenceTypeEnum,
@@ -31,7 +38,12 @@ export {
   decisionPriorityEnum,
   decisionPolicyEffectEnum,
   decisionFeedbackTypeEnum,
-  decisionApprovalStatusEnum
+  decisionApprovalStatusEnum,
+  explanationSubjectTypeEnum,
+  reasoningTraceTypeEnum,
+  evidenceSourceTypeEnum,
+  narrativeAudienceEnum,
+  visualGraphTypeEnum
 } from "./enums.js";
 export {
   tenantsRelations,
@@ -52,5 +64,12 @@ export {
   decisionHistoryRelations,
   decisionFeedbackRelations,
   decisionSimulationsRelations,
-  decisionApprovalsRelations
+  decisionApprovalsRelations,
+  explanationsRelations,
+  reasoningStepsRelations,
+  evidenceLinksRelations,
+  ruleMatchesRelations,
+  policyMatchesRelations,
+  decisionTracesRelations,
+  riskTracesRelations
 } from "./relations.js";

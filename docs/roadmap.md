@@ -28,12 +28,21 @@ automotive, or other safety-critical production use.
    (deterministic option generation, policy evaluation, ranking,
    trade-off analysis, simulation, human approval workflow), background
    decision-evaluation worker. Trust and Explainability as their own
-   generalized stages remain future phases - see
+   generalized stages remained future phases at this point - see
    `intelligence-pipeline.md`'s Phase 5 status for exactly which slice of
    each Decision Intelligence already covers.
-6. **Console** - all eight required pages wired to live API data.
-7. **Software Operations demo** - five scenarios, simulator, seed data.
-8. **Final quality review** - build/lint/typecheck/test pass, security pass,
+6. **Intelligence: Explainability** *(executed as phase 6, same
+   reordering rationale as phase 5)* - Explainability Engine
+   (deterministic, evidence-backed evidence citation, six-type reasoning
+   chains, five-audience narrative generation, five-type visual reasoning
+   graphs), background explanation-generation worker, covering both risk
+   assessments and decision assessments. Trust as its own generalized
+   stage remains a future phase - see `intelligence-pipeline.md`'s Phase 6
+   status for exactly which slice of stage 8 (explanation generation) is
+   now covered and what stage 7 (trust scoring) still needs.
+7. **Console** - all eight required pages wired to live API data.
+8. **Software Operations demo** - five scenarios, simulator, seed data.
+9. **Final quality review** - build/lint/typecheck/test pass, security pass,
    documentation pass, honest completion report.
 
 ## Future integration paths (not implemented in this version)
@@ -69,6 +78,8 @@ focused:
   rule-based, and is documented as such.
 - No Kafka, Redis, Kubernetes, or microservices - a modular monolith is
   simpler to run, debug, and hand off at this stage.
-- No paid external APIs. An optional LLM-summary provider interface may
-  exist for Explainability, but the system must work with it unset.
+- No paid external APIs, and no LLM or generative-AI involvement of any
+  kind in Explainability (Phase 6) - every narrative is a fixed,
+  deterministic template filled with already-computed data, by design,
+  not merely "must work with a model unset".
 - No regulatory compliance claims of any kind.

@@ -25,7 +25,7 @@ production use.**
 See `docs/roadmap.md` for the full phase plan and future integration paths
 (Aura & Terra, AERIS, Vision AI, Africa AI, and future industry editions).
 
-## Status: Phase 5 (Decision Intelligence Engine)
+## Status: Phase 6 (Explainability Engine)
 
 **Phase 1 (Foundation):** pnpm workspace with every package/app/edition/
 integration boundary from the required structure; shared environment
@@ -156,12 +156,51 @@ status for the precise boundary.
   `docs/intelligence-pipeline.md` for the full design, and `docs/roadmap.md`
   for what's still ahead.
 
-Packages that own later-phase logic (`trust-intelligence`,
-`explainability`) still only export a `PACKAGE_NAME` constant plus a
-passing test - deliberately, per the phased approach.
-`decision-intelligence`'s own stub package is likewise left untouched;
-Phase 5's real decision logic lives in the five packages listed above,
-the same precedent Phase 4 set for `risk-intelligence`.
+**Phase 6 (Explainability Engine), on `feature/phase-6-explainability-engine`:**
+
+- Five new packages implement the third intelligence layer - deterministic
+  and fully evidence-backed, with **no LLM and no generative AI anywhere
+  in the stack**:
+  - `@denarixx/explanation-models` - Zod types/schemas for
+    `ExplainabilityReport`, `ReasoningStep`/`ReasoningChain` (six trace
+    types), `EvidenceLink` (seven evidence source types), `RuleMatch`,
+    `PolicyMatch`, `Narrative` (five audiences), and `VisualGraph` (five
+    graph types).
+  - `@denarixx/evidence-engine` - turns already-existing data into
+    stable, deterministically-id'd `EvidenceLink` citations, and enforces
+    "no explanation may reference information that does not exist" via
+    `validateEvidenceGrounding`.
+  - `@denarixx/reasoning-engine` - assembles the ordered, six-type
+    reasoning chain (Event → Correlation → Risk Rule → Risk Score →
+    Decision Policy → Decision Ranking/Recommendation) and the rule/policy
+    match records, purely by re-projecting already-computed data - never
+    re-evaluating a rule or policy.
+  - `@denarixx/narrative-generator` - five deterministic, template-filled
+    narratives per report (executive, technical, operator, auditor,
+    developer summary).
+  - `@denarixx/explainability-engine` - orchestrates evidence/reasoning/
+    narrative/visual-graph assembly and transactional persistence against
+    7 new database tables; exposes on-demand generation, reads, and
+    deterministic historical replay.
+- `nexus-api` gained `POST /api/v1/explain/risk/:riskAssessmentId`,
+  `POST /api/v1/explain/decision/:decisionAssessmentId`,
+  `GET /api/v1/explain`, `GET /api/v1/explain/:explanationId`,
+  `GET /api/v1/explain/:explanationId/reasoning`, and
+  `GET /api/v1/explain/:explanationId/evidence`.
+- `nexus-worker` now also runs an automatic background explanation-
+  generation loop over every risk/decision assessment not yet explained
+  (`{risk,decision}_assessments.explainedAt IS NULL`), on its own
+  in-flight guard alongside the existing risk/decision-evaluation loops.
+- See `docs/api.md`, `docs/architecture.md`, and
+  `docs/intelligence-pipeline.md` for the full design, and `docs/roadmap.md`
+  for what's still ahead.
+
+Packages that own later-phase logic (`trust-intelligence`) still only
+export a `PACKAGE_NAME` constant plus a passing test - deliberately, per
+the phased approach. The Phase 1 `explainability` stub package is
+likewise left untouched; Phase 6's real explanation logic lives in the
+five packages listed above, the same precedent Phase 4/5 set for
+`risk-intelligence`/`decision-intelligence`.
 
 Not yet implemented: trust scoring as its own generalized pipeline stage,
 the Software Operations demo scenarios, and real console data wiring. See
@@ -212,7 +251,7 @@ pnpm db:migrate    # apply migrations to DATABASE_URL
 pnpm db:seed       # idempotently seed a dev tenant + API key (see below)
 pnpm risk:replay   # replay historical risk evaluation for one tenant (see below)
 pnpm decision:replay # replay historical decision evaluation for one tenant (see below)
-pnpm demo          # run the Software Operations demo scenarios (Phase 6+)
+pnpm demo          # run the Software Operations demo scenarios (Phase 8+)
 ```
 
 `pnpm db:seed` ensures a "Local Development" tenant exists with an active
@@ -224,7 +263,7 @@ curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" http://localhost:4000/ap
 ```
 
 `pnpm demo` still exits with a clear "not implemented yet" message - real
-demo scenarios land in Phase 6.
+demo scenarios land in Phase 8.
 
 `pnpm risk:replay -- --tenant=<slug> [--systemId=<id>] [--from=<ISO>] [--to=<ISO>]`
 re-runs Risk Intelligence's deterministic evaluation over already-ingested
@@ -239,7 +278,14 @@ after editing decision policies or ranking weights. Also safe to run
 repeatedly, and never overwrites an already-`approved`/`executed` decision
 (see `docs/api.md`'s Phase 5 section).
 
-## Demo workflow (once Phase 6 lands)
+Explainability Engine generation has no dedicated CLI replay script in
+Phase 6 - `@denarixx/explainability-engine`'s `replayExplanation` is a
+pure function any future script/route can call directly against a
+reconstructed historical context; on-demand HTTP generation
+(`POST /api/v1/explain/risk|decision/:id`) and the automatic background
+worker cover every practical case today.
+
+## Demo workflow (once Phase 8 lands)
 
 `pnpm demo` will drive all five Software Operations scenarios through the
 real Event Gateway and intelligence pipeline, so what you see in the
@@ -248,15 +294,20 @@ the same code path real integrations use, not hardcoded fixture data.
 
 ## Limitations
 
-- Deterministic, rule-based risk analysis (Phase 4) and deterministic,
-  policy-driven decision generation (Phase 5) only - no machine-learning
-  model exists anywhere in this version, and none is claimed. Trust
-  scoring as its own generalized pipeline stage (beyond the confidence
-  fields already on every `RiskAssessment` and `DecisionAssessment`) is
-  not yet implemented.
+- Deterministic, rule-based risk analysis (Phase 4), deterministic,
+  policy-driven decision generation (Phase 5), and deterministic,
+  evidence-backed explanation generation (Phase 6) only - no
+  machine-learning model or LLM exists anywhere in this version, and none
+  is claimed. Trust scoring as its own generalized pipeline stage (beyond
+  the confidence/evidence-completeness fields already on every
+  `RiskAssessment`/`DecisionAssessment`/`ExplainabilityReport`) is not yet
+  implemented.
 - Decision generation is per-risk-assessment, not yet a cross-risk,
   portfolio-level prioritization view - see `docs/intelligence-pipeline.md`'s
   "Phase 5 status".
+- Explanation generation is per-risk-assessment or per-decision-assessment,
+  not yet a portfolio-level or cross-subject aggregate explanation - see
+  `docs/intelligence-pipeline.md`'s "Phase 6 status".
 - Development API-key auth only - real authentication (OAuth/OIDC, per-key
   scoping, rotation) is a future phase; the mechanism is abstracted so it
   can be swapped without touching route handlers.
