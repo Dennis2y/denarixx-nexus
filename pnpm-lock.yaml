@@ -203,6 +203,9 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:../../packages/decision-engine
       '@denarixx/risk-engine':
         specifier: workspace:*
         version: link:../../packages/risk-engine
@@ -216,6 +219,12 @@ importers:
         specifier: ^13.0.0
         version: 13.1.3
     devDependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../../packages/decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../../packages/decision-policies
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
