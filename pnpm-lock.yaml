@@ -105,6 +105,12 @@ importers:
       '@denarixx/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@denarixx/trust-engine':
+        specifier: workspace:*
+        version: link:../../packages/trust-engine
+      '@denarixx/trust-models':
+        specifier: workspace:*
+        version: link:../../packages/trust-models
       '@fastify/cors':
         specifier: ^10.0.1
         version: 10.1.0

@@ -5,6 +5,7 @@ import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { createDecisionEngine } from "@denarixx/decision-engine";
 import { createExplainabilityEngine } from "@denarixx/explainability-engine";
+import { createTrustEngine } from "@denarixx/trust-engine";
 import { createLogger } from "./lib/logger.js";
 import { buildApp } from "./app.js";
 
@@ -18,12 +19,21 @@ async function main() {
   const riskEngine = createRiskEngine(db);
   const decisionEngine = createDecisionEngine(db);
   const explainabilityEngine = createExplainabilityEngine(db);
+  const trustEngine = createTrustEngine(db);
   const checkDatabase = async () => {
     await queryClient`select 1`;
     return true;
   };
 
-  const app = await buildApp(env, logger, { memory, incidentIntelligence, riskEngine, decisionEngine, explainabilityEngine, checkDatabase });
+  const app = await buildApp(env, logger, {
+    memory,
+    incidentIntelligence,
+    riskEngine,
+    decisionEngine,
+    explainabilityEngine,
+    trustEngine,
+    checkDatabase
+  });
 
   try {
     await app.listen({ port: env.NEXUS_API_PORT, host: env.NEXUS_API_HOST });
