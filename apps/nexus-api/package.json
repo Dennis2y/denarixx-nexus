@@ -28,7 +28,9 @@
     "@denarixx/risk-models": "workspace:*",
     "@denarixx/decision-engine": "workspace:*",
     "@denarixx/decision-models": "workspace:*",
-    "@denarixx/decision-policies": "workspace:*"
+    "@denarixx/decision-policies": "workspace:*",
+    "@denarixx/explainability-engine": "workspace:*",
+    "@denarixx/explanation-models": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

@@ -84,6 +84,12 @@ importers:
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
+      '@denarixx/explainability-engine':
+        specifier: workspace:*
+        version: link:../../packages/explainability-engine
+      '@denarixx/explanation-models':
+        specifier: workspace:*
+        version: link:../../packages/explanation-models
       '@denarixx/incident-intelligence':
         specifier: workspace:*
         version: link:../../packages/incident-intelligence

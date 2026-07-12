@@ -4,6 +4,7 @@ import { createOperationalMemory } from "@denarixx/operational-memory";
 import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { createDecisionEngine } from "@denarixx/decision-engine";
+import { createExplainabilityEngine } from "@denarixx/explainability-engine";
 import { createLogger } from "./lib/logger.js";
 import { buildApp } from "./app.js";
 
@@ -16,12 +17,13 @@ async function main() {
   const incidentIntelligence = createIncidentIntelligence(db);
   const riskEngine = createRiskEngine(db);
   const decisionEngine = createDecisionEngine(db);
+  const explainabilityEngine = createExplainabilityEngine(db);
   const checkDatabase = async () => {
     await queryClient`select 1`;
     return true;
   };
 
-  const app = await buildApp(env, logger, { memory, incidentIntelligence, riskEngine, decisionEngine, checkDatabase });
+  const app = await buildApp(env, logger, { memory, incidentIntelligence, riskEngine, decisionEngine, explainabilityEngine, checkDatabase });
 
   try {
     await app.listen({ port: env.NEXUS_API_PORT, host: env.NEXUS_API_HOST });
