@@ -297,6 +297,38 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/decision-models:
+    dependencies:
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/decision-policies:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/event-schema:
     dependencies:
       zod:
