@@ -43,6 +43,13 @@
       "when": 1783859792961,
       "tag": "0005_slim_jack_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783861161250,
+      "tag": "0006_sleepy_mentallo",
+      "breakpoints": true
     }
   ]
 }

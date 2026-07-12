@@ -192,6 +192,15 @@ export async function generateAndPersistExplanation(
       );
     }
 
+    if (context.subjectType === "risk_assessment") {
+      await tx.update(schema.riskAssessments).set({ explainedAt: new Date(now) }).where(eq(schema.riskAssessments.id, context.risk.riskId));
+    } else {
+      await tx
+        .update(schema.decisionAssessments)
+        .set({ explainedAt: new Date(now) })
+        .where(eq(schema.decisionAssessments.id, context.decision!.decisionId));
+    }
+
     const [finalRow] = await tx.select().from(schema.explanations).where(eq(schema.explanations.id, explanationRowId));
     return toExplainabilityReport(finalRow!);
   });

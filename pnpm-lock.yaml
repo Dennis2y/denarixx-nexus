@@ -215,6 +215,9 @@ importers:
       '@denarixx/decision-engine':
         specifier: workspace:*
         version: link:../../packages/decision-engine
+      '@denarixx/explainability-engine':
+        specifier: workspace:*
+        version: link:../../packages/explainability-engine
       '@denarixx/risk-engine':
         specifier: workspace:*
         version: link:../../packages/risk-engine
@@ -237,6 +240,9 @@ importers:
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
+      '@denarixx/explanation-models':
+        specifier: workspace:*
+        version: link:../../packages/explanation-models
       '@denarixx/incident-intelligence':
         specifier: workspace:*
         version: link:../../packages/incident-intelligence
