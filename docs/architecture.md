@@ -49,10 +49,15 @@ Each package is a single-purpose library with one reason to change:
   Engine (Phase 6; see this document's Phase 6 status below). Deterministic
   and evidence-backed by construction: no package in this stage calls a
   model or generates free text outside a fixed template.
-- **trust-intelligence** - still-unimplemented stage of the intelligence
-  pipeline (see `intelligence-pipeline.md`, "Phase 7 - Trust & Confidence
-  Engine"). Will take structured input and return structured output; will
-  not format HTML or HTTP responses.
+- **trust-models**, **evidence-quality**, **source-reliability**,
+  **conflict-analysis**, **trust-scoring**, **trust-engine** - the Trust &
+  Confidence Engine (Phase 7; see this document's Phase 7 status below).
+  Deterministic by construction, same as Explainability: no package in
+  this stage calls a model, and every dimension is a documented,
+  reproducible function of already-computed Phase 6 data. The original
+  single-package `trust-intelligence` stub (reserved in Phase 1) is left
+  untouched, the same deliberate-non-removal precedent every prior
+  intelligence stage set.
 - **incident-intelligence** - correlation, timeline, and event-graph
   reads (Phase 3).
 - **shared-types** - cross-cutting types with no business logic
@@ -108,7 +113,14 @@ integrations/editions  →  nexus-api (Event Gateway)  →  operational-memory
                                                                 → reasoning-engine (6-type reasoning chain, rule/policy matches)
                                                                 → narrative-generator (5 audience narratives)
                                                                 → explanations / reasoning_steps / evidence_links / rule_matches / policy_matches / decision_traces / risk_traces (persisted)
-                                                          → trust-intelligence       [not yet implemented]
+                                                          → risk_assessments.trustedAt / decision_assessments.trustedAt = NULL (queued, once explainedAt is set)
+                                                             → nexus-worker poll loop  \
+                                                             → nexus-api POST /api/v1/trust/risk|decision/:id  } trust-engine
+                                                                → evidence-quality (evidence-quantity dimension)
+                                                                → source-reliability (source-reliability dimension)
+                                                                → conflict-analysis (agreement, freshness, conflict-penalty dimensions + conflict/gap detection)
+                                                                → trust-scoring (weighted 0-1 score + 5-level rating)
+                                                                → trust_assessments / trust_factors / trust_conflicts (persisted)
 ```
 
 Risk evaluation is deliberately **not** wired into the synchronous
@@ -1063,16 +1075,182 @@ Five new enums, all derived from the same const arrays
   left to whatever nexus-console (or another UI consumer) renders them
   with, consistent with this stage never formatting HTML/HTTP responses.
 
-### Readiness for Phase 7 - Trust & Confidence Engine
+## Phase 7 status
 
-Phase 6 leaves `trust-intelligence` as the one remaining unimplemented
-pipeline stage (see `intelligence-pipeline.md`). Phase 7 can depend
-directly on `explainability-engine`'s exported read functions
-(`getExplanation`, `getExplanationBySubject`, `getReasoningStepsList`,
-`getEvidenceLinksList`) the same way `decision-engine` depends on
-`risk-engine` and `explainability-engine` depends on both - a trust/
-confidence score for a risk or decision assessment can reasonably be
-computed in part from that assessment's own `explanation.confidence`,
-`explanation.evidenceCompleteness`, and `explanation.limitations`, all of
-which already exist as real, queryable fields today. No schema or package
-boundary changes are anticipated to be required before Phase 7 can begin.
+Stage 7 (trust scoring) is now implemented - deterministic,
+evidence-backed, and covering both risk assessments and decision
+assessments, with no LLM or generative AI involved anywhere. Six new
+packages, following the same single-purpose-package convention every
+prior intelligence stage established:
+
+- **trust-models** - the const-array + Zod pattern
+  `explanation-models` established in Phase 6, applied to trust: two
+  trust subject types, a five-level trust scale (`VERY_LOW` through
+  `VERY_HIGH`), the five named trust dimensions
+  (`evidence_quantity`/`source_reliability`/`agreement`/`freshness`/
+  `conflict_penalty`), a five-type conflict taxonomy, weighted-scoring
+  config (mirroring `risk-models`' `scoringConfig.ts`), and a static
+  per-evidence-source-type reliability baseline table.
+- **evidence-quality** - the "evidence quantity" dimension: a
+  diminishing-returns count of the subject's own
+  `ExplainabilityReport.evidenceLinks`, capped at the tenant's configured
+  `minEvidenceForFullQuantity`. Also passes through
+  `ExplainabilityReport.evidenceCompleteness` unchanged as
+  `evidenceQualityScore` - contextual color, not itself one of the five
+  weighted dimensions, per this document's "Readiness for Phase 7" note
+  (superseded by this section) that the field already existed and never
+  needed re-deriving.
+- **source-reliability** - the "source reliability" dimension: the
+  average static baseline reliability (from `trust-models`'
+  `SOURCE_RELIABILITY_PROFILE`) of every distinct evidence source type
+  cited. An assessment with no evidence has no basis for trust and scores
+  0, the same convention `risk-scoring`'s `computeConfidence` established
+  for empty evidence.
+- **conflict-analysis** - the "agreement", "freshness", and
+  "conflict_penalty" dimensions, plus five conflict/gap detectors, all
+  pure re-projections of already-computed Phase 4-6 data (rule/policy
+  `matched` booleans, evidence `capturedAt` timestamps,
+  `ExplainabilityReport.limitations`) - nothing here is a new upstream
+  signal. `conflict_penalty` is the one dimension the Phase 7 spec treats
+  as a penalty rather than a positive signal, documented at its own point
+  of computation.
+- **trust-scoring** - the trust-side analogue of `risk-scoring`'s
+  `computeRiskScore`: four factors contribute positively; the fifth
+  (`conflict_penalty`) is credited as "full marks when there is no
+  penalty, zero marks when maxed" so it always pulls the score down,
+  never up. Normalizes by the sum of all five configured weights (not an
+  assumed total of 1), producing a 0-1 score and a five-level rating via
+  `scoreToTrustLevel` (highest level whose threshold the score meets, the
+  same convention `scoreToRiskLevel` established).
+- **trust-engine** - orchestration, mirroring `explainability-engine`'s
+  structure one-to-one: `context.ts` gathers trust context entirely from
+  a subject's own already-generated `ExplainabilityReport` (never
+  re-queries `risk-engine`/`decision-engine` directly - the dependency
+  this document previously described as "readiness" for this phase),
+  `build.ts` is the pure assembly function, `persist.ts` transactionally
+  upserts one `TrustAssessment` plus its `trust_factors`/`trust_conflicts`
+  child rows and sets `trustedAt`, and `reads.ts`/`memory.ts`/`replay.ts`
+  mirror the read/factory/replay layers.
+
+The original single-package `trust-intelligence` stub (reserved in
+Phase 1) is left untouched, the same deliberate-non-removal precedent
+Phase 4/5/6 set for `risk-intelligence`/`decision-intelligence`/
+`explainability`.
+
+### Persistence and the upsert-by-pattern convention
+
+`trust_assessments` is keyed one-active-row-per `(tenantId, subjectType,
+subjectId)`, the same convention `explanations` uses, enforced by a DB
+unique index. `factors`/`conflicts` are stored as jsonb columns on the
+row itself (the fast-read source of truth) *and* as real rows in the two
+child tables `trust_factors`/`trust_conflicts` (for per-item querying) -
+exactly the same "jsonb column + mirroring child table" convention
+`explanations`/`reasoning_steps`/`evidence_links` established. Both child
+tables are replaced wholesale on every generation, the same
+`decision_options`-derived "safe to replace wholesale each time"
+convention every prior child-table stage uses.
+
+### Determinism
+
+Exactly Phase 4/5/6's rule: `trust-engine`'s `buildTrustAssessment` takes
+`now` as an explicit, injected parameter rather than reading the real
+clock internally, so the same gathered context evaluated with the same
+`now` and the same tenant config always produces the same factors,
+conflicts, score, level, and summary - verified directly by determinism
+tests (`replayTrustAssessment` called twice against the same context,
+asserted byte-identical) and what makes historical replay meaningful.
+
+### Sequence: automatic generation (the common path)
+
+```
+explainability-engine        nexus-worker              trust-engine               Postgres
+     |                          |                          |                          |
+persist explanation------------------------------------------------------------------->|
+     |  (trustedAt=NULL on risk_assessments / decision_assessments, once explainedAt is set)
+     |                          |--poll: explainedAt IS NOT NULL AND trustedAt IS NULL, LIMIT batchSize (both queues)-->|
+     |                          |<--pending, already-explained risk + decision assessments-|
+     |                          |--resolve TenantContext (any active API key)-------------->|
+     |                          |--generateTrustAssessmentFor{Risk,Decision}Assessment----->|
+     |                          |                          |--gather context (explainability-engine's own read functions, never risk/decision-engine directly)-->|
+     |                          |                          |--assess evidence quantity/quality (evidence-quality)          |
+     |                          |                          |--assess source reliability (source-reliability)               |
+     |                          |                          |--assess agreement/freshness/conflicts (conflict-analysis)     |
+     |                          |                          |--combine into weighted score + level (trust-scoring)          |
+     |                          |                          |--upsert trust_assessments, replace both child tables (one transaction)>|
+     |                          |                          |--mark {risk,decision}_assessments.trustedAt = now------------->|
+     |                          |<--TrustAssessment | null-|                          |
+```
+
+### Sequence: on-demand generation and reads (nexus-api)
+
+```
+Client                     nexus-api                     trust-engine               Postgres
+  |                            |                            |                            |
+  |--POST /api/v1/trust/risk/:riskAssessmentId-------------->|                            |
+  |                            |--trustEngine.generateTrustAssessmentForRiskAssessment---->|
+  |                            |                            |  (same path as above; 404 if no explanation exists yet)  |
+  |                            |<--TrustAssessment | null---|                            |
+  |<--200 data | 404 NOT_FOUND-|                            |                            |
+  |                            |                            |                            |
+  |--GET /api/v1/trust/:trustId/factors----------------------->|                            |
+  |                            |--getTrustFactors(tenant, trustId)------------------------->|
+  |                            |<--TrustFactor[] | null------|                            |
+  |<--200 data | 404 NOT_FOUND-|                            |                            |
+```
+
+### Database schema (Phase 7 additions - migrations `0007`/`0008`)
+
+Two columns on existing tables, exactly mirroring `explainedAt`'s role:
+
+- `risk_assessments.trustedAt` (nullable timestamp, indexed) - `NULL`
+  means "no trust assessment generated yet"; the queue signal
+  `nexus-worker`'s trust-generation poll loop reads for the risk queue.
+- `decision_assessments.trustedAt` (nullable timestamp, indexed) - same
+  role, for the decision queue.
+
+Three new tables:
+
+- **`trust_assessments`** - `id, tenantId (FK), subjectType, subjectId,
+  riskAssessmentId (FK, nullable), decisionAssessmentId (FK, nullable),
+  systemId, entityId, trustScore, trustLevel, factors (jsonb), conflicts
+  (jsonb), evidenceQuantity, evidenceQualityScore,
+  sourceReliabilityScore, agreementScore, freshnessScore,
+  conflictPenalty, summary, limitations (text[]), generatorVersion,
+  createdAt, updatedAt`.
+- **`trust_factors`** - `id, trustAssessmentId (FK), tenantId (FK),
+  dimension, rawValue (jsonb), normalized, weight, contribution,
+  rationale, createdAt`. Replaced wholesale on every fresh generation.
+- **`trust_conflicts`** - `id, trustAssessmentId (FK), tenantId (FK),
+  type, severity, description, sourceIds (text[]), detectedAt,
+  createdAt`. Replaced wholesale on every fresh generation.
+
+All FKs cascade on `trustAssessmentId`/`tenantId`. Five new enums, all
+derived from the same const arrays `@denarixx/trust-models` exports
+(never duplicated): `trust_subject_type`, `trust_level`,
+`trust_dimension`, `trust_conflict_type`, `trust_conflict_severity`.
+
+### Known limitations (Phase 7)
+
+- **The same staleness caveat every prior phase carries forward
+  unchanged**: a risk or decision assessment's *first* explanation always
+  queues it for trust generation; a subsequent re-explanation of an
+  already-trusted assessment is not automatically re-queued (`trustedAt`
+  is not re-cleared to `null` on re-explanation). On-demand generation
+  via `POST /api/v1/trust/risk|decision/:id` always produces a fresh
+  assessment regardless.
+- **Trust generation strictly depends on an explanation already
+  existing** - a stricter ordering constraint than any earlier stage
+  enforces. A risk or decision assessment with no explanation yet returns
+  404 from the on-demand route and is left out of the polling queue
+  entirely, rather than falling back to a partial computation from raw
+  risk/decision data.
+- **No per-tenant trust weight/threshold overrides yet** - `trust-engine`
+  uses `DEFAULT_TRUST_TENANT_CONFIG` for every tenant, the same
+  "no persisted per-tenant override table yet" state `risk-engine` itself
+  is still in for its own scoring weights (only per-rule weight
+  overrides exist there).
+- **This is the last unimplemented pipeline stage** - with Phase 7
+  complete, every intelligence-pipeline stage 5-9 named in
+  `intelligence-pipeline.md` now has real, implemented logic. Only
+  Console wiring (stage 11's UI half) and the Software Operations demo
+  remain from this document's originally-scoped roadmap.

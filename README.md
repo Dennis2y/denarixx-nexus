@@ -25,7 +25,7 @@ production use.**
 See `docs/roadmap.md` for the full phase plan and future integration paths
 (Aura & Terra, AERIS, Vision AI, Africa AI, and future industry editions).
 
-## Status: Phase 6 (Explainability Engine)
+## Status: Phase 7 (Trust & Confidence Engine)
 
 **Phase 1 (Foundation):** pnpm workspace with every package/app/edition/
 integration boundary from the required structure; shared environment
@@ -195,16 +195,69 @@ status for the precise boundary.
   `docs/intelligence-pipeline.md` for the full design, and `docs/roadmap.md`
   for what's still ahead.
 
-Packages that own later-phase logic (`trust-intelligence`) still only
-export a `PACKAGE_NAME` constant plus a passing test - deliberately, per
-the phased approach. The Phase 1 `explainability` stub package is
-likewise left untouched; Phase 6's real explanation logic lives in the
-five packages listed above, the same precedent Phase 4/5 set for
-`risk-intelligence`/`decision-intelligence`.
+The Phase 1 `explainability` stub package is left untouched; Phase 6's
+real explanation logic lives in the five packages listed above, the same
+precedent Phase 4/5 set for `risk-intelligence`/`decision-intelligence`.
 
-Not yet implemented: trust scoring as its own generalized pipeline stage,
-the Software Operations demo scenarios, and real console data wiring. See
-`docs/roadmap.md`.
+**Phase 7 (Trust & Confidence Engine), on
+`feature/phase-7-trust-confidence-engine`:**
+
+- Six new packages implement the fourth and final intelligence layer -
+  deterministic and fully evidence-backed, with **no LLM and no
+  generative AI anywhere in the stack**:
+  - `@denarixx/trust-models` - Zod types/schemas for `TrustAssessment`,
+    a five-level trust scale (`VERY_LOW` through `VERY_HIGH`), the five
+    named trust dimensions (evidence quantity, source reliability,
+    agreement, freshness, conflict penalty), a five-type conflict
+    taxonomy, weighted-scoring config, and a static per-evidence-
+    source-type reliability baseline table.
+  - `@denarixx/evidence-quality` - the "evidence quantity" dimension: a
+    diminishing-returns count of the subject's own evidence citations.
+  - `@denarixx/source-reliability` - the "source reliability" dimension:
+    the average static baseline reliability of every distinct evidence
+    source type cited.
+  - `@denarixx/conflict-analysis` - the "agreement", "freshness", and
+    "conflict_penalty" dimensions, plus five conflict/gap detectors
+    (evidence contradictions, missing evidence, stale evidence, source
+    disagreement, unresolved limitations) - all pure re-projections of
+    already-computed Phase 4-6 data.
+  - `@denarixx/trust-scoring` - a deterministic, weighted 0-1 scoring
+    formula across the five dimensions, where the conflict-penalty
+    dimension always pulls the score down rather than up, mapped to a
+    five-level trust rating.
+  - `@denarixx/trust-engine` - orchestrates dimension scoring and
+    transactional persistence against 3 new database tables; exposes
+    on-demand generation, reads, and deterministic historical replay.
+    Depends entirely on `explainability-engine`'s own read functions -
+    never on `risk-engine`/`decision-engine` directly.
+- `nexus-api` gained `POST /api/v1/trust/risk/:riskAssessmentId`,
+  `POST /api/v1/trust/decision/:decisionAssessmentId`, `GET /api/v1/trust`,
+  `GET /api/v1/trust/:trustId`, `GET /api/v1/trust/:trustId/factors`, and
+  `GET /api/v1/trust/:trustId/conflicts`.
+- `nexus-worker` now also runs an automatic background trust-assessment-
+  generation loop over every risk/decision assessment that has been
+  explained but not yet trusted
+  (`{risk,decision}_assessments.explainedAt IS NOT NULL AND trustedAt IS
+  NULL`), on its own in-flight guard alongside the existing risk/
+  decision/explain loops.
+- Trust generation strictly depends on an explanation already existing
+  for the subject - a stricter ordering constraint than any earlier
+  stage enforces. A risk or decision assessment with no explanation yet
+  returns `404` from the on-demand route and is left out of the polling
+  queue entirely.
+- See `docs/api.md`, `docs/architecture.md`, and
+  `docs/intelligence-pipeline.md` for the full design.
+
+The original single-package `trust-intelligence` stub (reserved in
+Phase 1) is left untouched, the same deliberate-non-removal precedent
+Phase 4/5/6 set for `risk-intelligence`/`decision-intelligence`/
+`explainability`.
+
+With Phase 7 complete, every intelligence-pipeline stage this repository
+was scoped to build (risk analysis, decision recommendation, trust
+scoring, explanation generation) now has real, implemented logic. Not yet
+implemented: the Software Operations demo scenarios and real console data
+wiring. See `docs/roadmap.md`.
 
 ## Architecture
 
@@ -283,7 +336,12 @@ Phase 6 - `@denarixx/explainability-engine`'s `replayExplanation` is a
 pure function any future script/route can call directly against a
 reconstructed historical context; on-demand HTTP generation
 (`POST /api/v1/explain/risk|decision/:id`) and the automatic background
-worker cover every practical case today.
+worker cover every practical case today. The same is true of Trust &
+Confidence Engine generation in Phase 7 -
+`@denarixx/trust-engine`'s `replayTrustAssessment` is the equivalent pure
+function; on-demand HTTP generation
+(`POST /api/v1/trust/risk|decision/:id`) and the automatic background
+worker cover every practical case.
 
 ## Demo workflow (once Phase 8 lands)
 
@@ -295,19 +353,20 @@ the same code path real integrations use, not hardcoded fixture data.
 ## Limitations
 
 - Deterministic, rule-based risk analysis (Phase 4), deterministic,
-  policy-driven decision generation (Phase 5), and deterministic,
-  evidence-backed explanation generation (Phase 6) only - no
-  machine-learning model or LLM exists anywhere in this version, and none
-  is claimed. Trust scoring as its own generalized pipeline stage (beyond
-  the confidence/evidence-completeness fields already on every
-  `RiskAssessment`/`DecisionAssessment`/`ExplainabilityReport`) is not yet
-  implemented.
+  policy-driven decision generation (Phase 5), deterministic,
+  evidence-backed explanation generation (Phase 6), and deterministic,
+  evidence-backed trust scoring (Phase 7) only - no machine-learning model
+  or LLM exists anywhere in this version, and none is claimed.
 - Decision generation is per-risk-assessment, not yet a cross-risk,
   portfolio-level prioritization view - see `docs/intelligence-pipeline.md`'s
   "Phase 5 status".
 - Explanation generation is per-risk-assessment or per-decision-assessment,
   not yet a portfolio-level or cross-subject aggregate explanation - see
   `docs/intelligence-pipeline.md`'s "Phase 6 status".
+- Trust generation strictly depends on an explanation already existing for
+  the subject, and uses the same default weight/threshold configuration
+  for every tenant (no persisted per-tenant overrides yet) - see
+  `docs/intelligence-pipeline.md`'s "Phase 7 status".
 - Development API-key auth only - real authentication (OAuth/OIDC, per-key
   scoping, rotation) is a future phase; the mechanism is abstracted so it
   can be swapped without touching route handlers.

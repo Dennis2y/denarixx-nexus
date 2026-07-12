@@ -611,14 +611,111 @@ tagged with one of the six trace types (`rule`, `risk`, `policy`,
   matched the same decision - see `architecture.md`'s "Known limitations
   (Phase 6)" for the full reasoning; surfaced as a `limitations` entry on
   the affected report itself.
-- The background worker's three polling loops (risk, decision, explain)
-  share the same single-instance limitation Phase 3/4 already documented
-  - see "Known limitations (Phase 4)" above.
+- The background worker's four polling loops (risk, decision, explain,
+  trust) share the same single-instance limitation Phase 3/4 already
+  documented - see "Known limitations (Phase 4)" above.
+
+## Implemented in Phase 7 (Trust & Confidence)
+
+Everything below shares the same envelope/pagination/auth conventions as
+Phases 2-6. All routes require `Authorization: Bearer <api-key>`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/trust/risk/:riskAssessmentId` | Generates (or refreshes) the full `TrustAssessment` for one risk assessment: five weighted dimensions, detected conflicts/gaps, overall score and level. Returns `404` if the risk assessment has no explanation yet. |
+| `POST` | `/api/v1/trust/decision/:decisionAssessmentId` | Same, for one decision assessment. Returns `404` if the decision assessment has no explanation yet. |
+| `GET` | `/api/v1/trust` | Lists this tenant's trust assessments. Filters: `subjectType` (`risk_assessment`/`decision_assessment`), `systemId`, `entityId`. Paginated (`page`, `pageSize`). |
+| `GET` | `/api/v1/trust/:trustId` | Retrieves one trust assessment in full (all `TrustAssessment` fields, including all five factors and every detected conflict inline). |
+| `GET` | `/api/v1/trust/:trustId/factors` | The assessment's five trust-dimension factors as real rows. |
+| `GET` | `/api/v1/trust/:trustId/conflicts` | Every conflict/gap the assessment detected, as real rows. |
+
+A trust assessment's `factors`/`conflicts` are already inline on the full
+`GET /:trustId` response, so they don't get their own routes beyond
+that - the same "route surface matches actual need, not one route per
+field" precedent `explain.ts` established in Phase 6. See
+`architecture.md`'s "Phase 7 status" for the full design.
+
+Trust generation is **not** triggered automatically by
+`POST /api/v1/explain/risk|decision/:id` - it happens either via
+`nexus-worker`'s background poll loop (the normal, automatic path for
+newly-explained risk/decision assessments) or via the on-demand routes
+above. Unlike every earlier stage, trust generation also requires an
+explanation to already exist for the subject - see `architecture.md`'s
+"Phase 7 status" for why.
+
+### `POST /api/v1/trust/risk/:riskAssessmentId`
+
+```bash
+curl -X POST http://localhost:4000/api/v1/trust/risk/3fa85f64-5717-4562-b3fc-2c963f66afa6   -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY"
+```
+
+Response is `ApiSuccess<TrustAssessment>`:
+
+```json
+{
+  "trustId": "...",
+  "tenantId": "...",
+  "subjectType": "risk_assessment",
+  "riskAssessmentId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "decisionAssessmentId": null,
+  "systemId": "reactor-control",
+  "entityId": null,
+  "generatedAt": "2026-07-12T09:00:00.000Z",
+  "updatedAt": "2026-07-12T09:00:00.000Z",
+  "trustScore": 0.78,
+  "trustLevel": "HIGH",
+  "factors": [
+    { "dimension": "evidence_quantity", "rawValue": 3, "normalized": 0.6, "weight": 0.2, "contribution": 0.12, "rationale": "3 evidence link(s) cited (full quantity credit at 5)." },
+    "... four more, one per dimension"
+  ],
+  "conflicts": [],
+  "evidenceQuantity": 3,
+  "evidenceQualityScore": 1,
+  "sourceReliabilityScore": 0.88,
+  "agreementScore": 1,
+  "freshnessScore": 0.95,
+  "conflictPenalty": 0,
+  "summary": "Trust assessment for risk assessment ...: HIGH trust (78%), based on 3 evidence link(s) and 0 conflict/gap(s) detected.",
+  "limitations": [],
+  "generatorVersion": "1.0.0"
+}
+```
+
+A `riskAssessmentId` that doesn't exist, or that exists but has no
+explanation yet, returns `404 NOT_FOUND` - the same convention every
+earlier phase's generation route uses for an unknown subject.
+
+### `GET /api/v1/trust/:trustId/conflicts`
+
+```bash
+curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY"   http://localhost:4000/api/v1/trust/$TRUST_ID/conflicts
+```
+
+Response is `ApiSuccess<TrustConflict[]>` - every conflict/gap detected,
+each tagged with one of the five conflict types
+(`evidence_contradiction`, `missing_evidence`, `stale_evidence`,
+`source_disagreement`, `unresolved_limitation`) and a severity
+(`minor`/`moderate`/`major`).
+
+## Known limitations (Phase 7)
+
+- `risk_assessments.trustedAt`/`decision_assessments.trustedAt` are only
+  cleared to `NULL` (and therefore re-queued by `nexus-worker`) on an
+  assessment's *first* explanation - the same carried-over staleness
+  caveat Phase 5/6 document for `decisionEvaluatedAt`/`explainedAt`. The
+  on-demand routes above always produce a fresh assessment regardless.
+- Trust generation strictly depends on an explanation already existing
+  for the subject - a stricter ordering constraint than any earlier
+  stage enforces. See `architecture.md`'s "Known limitations (Phase 7)"
+  for the full reasoning.
+- No per-tenant trust weight/threshold overrides yet - every tenant uses
+  the same default configuration, the same state `risk-engine`'s own
+  scoring weights are still in.
 
 ## Planned for later phases
 
-Trust (`/api/v1/trust/:subjectType/:subjectId`), Incidents
-(`/api/v1/incidents`), and Systems (`/api/v1/systems`) endpoints follow
-the same envelope, pagination, and auth pattern. They will be documented
-here as they're implemented, with an OpenAPI document generated from the
-Fastify schemas rather than hand maintained separately.
+Incidents (`/api/v1/incidents`) and Systems (`/api/v1/systems`)
+endpoints follow the same envelope, pagination, and auth pattern. They
+will be documented here as they're implemented, with an OpenAPI document
+generated from the Fastify schemas rather than hand maintained
+separately.

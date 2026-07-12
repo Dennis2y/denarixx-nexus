@@ -261,3 +261,58 @@ Explainability Engine consumes (`explainability-engine` depends on
 `operational-memory` for reads, never the reverse) - an explanation is
 never generated from raw events directly, only from an already-completed
 risk or decision assessment.
+
+## Phase 7 status
+
+Stage 7 (trust scoring) is now implemented - deterministic, evidence-
+backed, and covering both risk assessments and decision assessments, with
+no LLM or generative AI involved anywhere (see `architecture.md`'s "Phase
+7 status" for the full dimension/scoring/persistence design). Every
+`TrustAssessment` answers exactly the five dimensions the pipeline
+description above names for this stage:
+
+- **Evidence quantity** - `@denarixx/evidence-quality`'s diminishing-
+  returns count of the subject's own `ExplainabilityReport.evidenceLinks`.
+- **Source reliability** - `@denarixx/source-reliability`'s average
+  static baseline reliability across every distinct evidence source type
+  cited.
+- **Agreement** - `@denarixx/conflict-analysis`'s measure of how much the
+  subject's own rule/policy evaluations agree with each other.
+- **Freshness** - `@denarixx/conflict-analysis`'s average decayed
+  freshness of every cited evidence link.
+- **Conflicts/gaps** - `@denarixx/conflict-analysis`'s five-type detector
+  (evidence contradictions, missing evidence, stale evidence, source
+  disagreement, unresolved limitations), each severity-weighted into a
+  `conflict_penalty` dimension that `@denarixx/trust-scoring` subtracts
+  from, rather than adds to, the overall score - the one dimension this
+  stage treats as a penalty, documented at its own point of computation.
+
+Per `architecture.md`'s "Readiness for Phase 7" note, `trust-engine`
+depends entirely on `explainability-engine`'s own read functions (never
+on `risk-engine`/`decision-engine` directly) - a `TrustAssessment` is
+never generated from raw events, a risk assessment, or a decision
+assessment directly, only from an already-generated `ExplainabilityReport`
+for that subject. This is a stricter ordering constraint than any earlier
+stage enforces: generating trust for a subject with no explanation yet
+returns null (API) / is left out of the polling queue (worker) rather
+than falling back to a partial computation.
+
+`trust-intelligence` (the original single-package stub reserved in
+Phase 1) is superseded by the six real packages listed in
+`architecture.md`'s "Phase 7 status" for actual trust logic; the stub
+package itself is left untouched (still exports only `PACKAGE_NAME` plus
+a passing test), exactly the same deliberate-non-removal precedent
+Phase 4/5/6 set for `risk-intelligence`/`decision-intelligence`/
+`explainability`.
+
+Stage 9 (incident correlation, Phase 3), stage 5 (risk analysis, Phase 4),
+stage 6 (decision recommendation, Phase 5), stage 8 (explanation
+generation, Phase 6), and stage 7 (trust scoring, Phase 7) now compose
+cleanly end to end: `trust-engine` depends on `explainability-engine` for
+reads, never the reverse - a trust assessment is the last stage in the
+chain, not an input any other stage consumes. With Phase 7 complete,
+every intelligence-pipeline stage this document names (5 through 9) now
+has real, implemented logic; only stages 10-11 (audit logging, live
+dashboard update) remain from earlier phases' infrastructure work, and
+stage 11's console wiring specifically remains future (Console) phase
+work as already noted above.
