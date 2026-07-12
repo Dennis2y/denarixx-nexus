@@ -3,6 +3,8 @@ export type { DecisionEngine } from "./memory.js";
 export { evaluateDecisionForRiskAssessment, evaluateDecisionBatch } from "./evaluate.js";
 export type { EvaluateDecisionOptions } from "./evaluate.js";
 export { simulateAndPersistDecision } from "./simulate.js";
+export { replayHistoricalDecisionEvaluation } from "./replay.js";
+export type { ReplayDecisionParams, ReplayDecisionResult } from "./replay.js";
 export {
   getDecisionAssessment,
   listDecisionAssessments,

@@ -14,6 +14,9 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:packages/decision-engine
       '@denarixx/operational-memory':
         specifier: workspace:*
         version: link:packages/operational-memory

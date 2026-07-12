@@ -2,6 +2,7 @@ import type { NexusDb } from "@denarixx/database";
 import type { TenantContext } from "@denarixx/shared-types";
 import type { DecisionPolicyInput, DecisionSimulateInput, DecisionFeedbackInput } from "@denarixx/decision-models";
 import { evaluateDecisionForRiskAssessment, evaluateDecisionBatch, type EvaluateDecisionOptions } from "./evaluate.js";
+import { replayHistoricalDecisionEvaluation, type ReplayDecisionParams } from "./replay.js";
 import { simulateAndPersistDecision } from "./simulate.js";
 import {
   getDecisionAssessment,
@@ -21,6 +22,8 @@ export function createDecisionEngine(db: NexusDb) {
       evaluateDecisionForRiskAssessment(db, tenant, riskAssessmentId, options),
     evaluateDecisionBatch: (tenant: TenantContext, riskAssessmentIds: string[], options?: EvaluateDecisionOptions) =>
       evaluateDecisionBatch(db, tenant, riskAssessmentIds, options),
+    replayHistoricalDecisionEvaluation: (tenant: TenantContext, params: ReplayDecisionParams, options?: EvaluateDecisionOptions) =>
+      replayHistoricalDecisionEvaluation(db, tenant, params, options),
     simulateDecision: (tenant: TenantContext, input: DecisionSimulateInput) => simulateAndPersistDecision(db, tenant, input),
     getDecisionAssessment: (tenant: TenantContext, decisionId: string) => getDecisionAssessment(db, tenant, decisionId),
     listDecisionAssessments: (tenant: TenantContext, params: ListDecisionAssessmentsParams) => listDecisionAssessments(db, tenant, params),
