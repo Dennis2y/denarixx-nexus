@@ -345,6 +345,28 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/decision-simulator:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/decision-ranking':
+        specifier: workspace:*
+        version: link:../decision-ranking
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@denarixx/risk-scoring':
+        specifier: workspace:*
+        version: link:../risk-scoring
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/event-schema:
     dependencies:
       zod:
