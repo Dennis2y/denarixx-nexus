@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, integer, real, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, integer, real, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { tenants } from "./tenants.js";
 import { riskAssessments } from "./riskAssessments.js";
 import { decisionAssessments } from "./decisionAssessments.js";
@@ -31,6 +31,8 @@ export const trustAssessments = pgTable(
     entityId: text("entity_id"),
     trustScore: real("trust_score").notNull(),
     trustLevel: trustLevelEnum("trust_level").notNull(),
+    factors: jsonb("factors").notNull(),
+    conflicts: jsonb("conflicts").notNull(),
     evidenceQuantity: integer("evidence_quantity").notNull(),
     evidenceQualityScore: real("evidence_quality_score").notNull(),
     sourceReliabilityScore: real("source_reliability_score").notNull(),

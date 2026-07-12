@@ -852,6 +852,70 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/trust-engine:
+    dependencies:
+      '@denarixx/conflict-analysis':
+        specifier: workspace:*
+        version: link:../conflict-analysis
+      '@denarixx/database':
+        specifier: workspace:*
+        version: link:../database
+      '@denarixx/evidence-quality':
+        specifier: workspace:*
+        version: link:../evidence-quality
+      '@denarixx/explainability-engine':
+        specifier: workspace:*
+        version: link:../explainability-engine
+      '@denarixx/explanation-models':
+        specifier: workspace:*
+        version: link:../explanation-models
+      '@denarixx/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      '@denarixx/source-reliability':
+        specifier: workspace:*
+        version: link:../source-reliability
+      '@denarixx/trust-models':
+        specifier: workspace:*
+        version: link:../trust-models
+      '@denarixx/trust-scoring':
+        specifier: workspace:*
+        version: link:../trust-scoring
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/react@18.3.31)(postgres@3.4.9)(react@18.3.1)
+    devDependencies:
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:../decision-engine
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../decision-policies
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      '@denarixx/risk-engine':
+        specifier: workspace:*
+        version: link:../risk-engine
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@electric-sql/pglite':
+        specifier: ^0.2.16
+        version: 0.2.17
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/trust-intelligence:
     devDependencies:
       typescript:
