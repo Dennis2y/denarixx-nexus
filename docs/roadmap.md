@@ -22,9 +22,18 @@ automotive, or other safety-critical production use.
    Explainability as their own generalized stages remain future phases -
    see `intelligence-pipeline.md`'s Phase 4 status for exactly which slice
    of each Risk Intelligence already covers.
-5. **Console** - all eight required pages wired to live API data.
-6. **Software Operations demo** - five scenarios, simulator, seed data.
-7. **Final quality review** - build/lint/typecheck/test pass, security pass,
+5. **Intelligence: Decision** *(executed as phase 5, reordered ahead of
+   Console per the same "intelligence layers before UI wiring" pattern
+   phase 3/4 already established)* - Decision Intelligence Engine
+   (deterministic option generation, policy evaluation, ranking,
+   trade-off analysis, simulation, human approval workflow), background
+   decision-evaluation worker. Trust and Explainability as their own
+   generalized stages remain future phases - see
+   `intelligence-pipeline.md`'s Phase 5 status for exactly which slice of
+   each Decision Intelligence already covers.
+6. **Console** - all eight required pages wired to live API data.
+7. **Software Operations demo** - five scenarios, simulator, seed data.
+8. **Final quality review** - build/lint/typecheck/test pass, security pass,
    documentation pass, honest completion report.
 
 ## Future integration paths (not implemented in this version)
