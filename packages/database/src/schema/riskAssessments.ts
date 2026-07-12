@@ -53,6 +53,8 @@ export const riskAssessments = pgTable(
       .notNull()
       .default(sql`ARRAY[]::text[]`),
     nextEvaluationTime: timestamp("next_evaluation_time", { withTimezone: true }),
+    /** Phase 5: set once @denarixx/decision-engine has produced/refreshed a decision for this assessment - the background worker's queue signal, exactly mirroring events.riskEvaluatedAt's role for Phase 4. Cleared implicitly by nothing - re-evaluations that materially change this assessment (score/level) should be re-queued by the caller re-setting it to null; see decision-engine's own persist logic for exactly when that happens. */
+    decisionEvaluatedAt: timestamp("decision_evaluated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
@@ -65,6 +67,7 @@ export const riskAssessments = pgTable(
     index("risk_assessments_status_idx").on(table.status),
     index("risk_assessments_created_at_idx").on(table.createdAt),
     index("risk_assessments_correlation_group_id_idx").on(table.correlationGroupId),
-    index("risk_assessments_next_evaluation_time_idx").on(table.nextEvaluationTime)
+    index("risk_assessments_next_evaluation_time_idx").on(table.nextEvaluationTime),
+    index("risk_assessments_decision_evaluated_at_idx").on(table.decisionEvaluatedAt)
   ]
 );
