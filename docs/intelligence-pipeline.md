@@ -206,3 +206,58 @@ input Decision Intelligence consumes (`decision-engine` depends on
 `risk-engine` for reads, never the reverse) - a decision is never
 generated from raw events or correlation groups directly, only from an
 already-completed, already-scored risk assessment.
+
+## Phase 6 status
+
+Stage 8 (explanation generation) is now substantially implemented -
+deterministic, evidence-backed, and covering both risk assessments and
+decision assessments, with no LLM or generative AI involved anywhere (see
+`architecture.md`'s "Phase 6 status" for the full evidence/reasoning/
+narrative/graph design). This is a much larger slice of stage 8's
+original scope than Phase 4/5's `reasoningTrace`/`summary` fields were:
+
+- Every `ExplainabilityReport` now answers most of stage 8's eight
+  required questions as its own structured, independent record: what was
+  detected/decided (`summary`, `reasoningChain`), why (`reasoningChain`,
+  `ruleMatches`, `policyMatches`), supporting evidence
+  (`evidenceLinks`, cross-checked by `validateEvidenceGrounding` so every
+  citation resolves to something real), missing information
+  (`limitations`), and ranking rationale for decisions
+  (`reasoningChain`'s `decision`-type step, sourced from
+  `decision_assessments.reasoningTrace`'s `option_ranked` detail). Two of
+  the eight are only partially covered: "inaction consequence" is not a
+  distinct field (the closest analogue is a risk's own `recommendation`
+  text, cited as evidence but not separately modeled), and "trust
+  derivation" cannot yet be answered in full since stage 7 (trust scoring)
+  remains unimplemented - `confidence`/`evidenceCompleteness` are
+  Explainability's own nearest analogues, not a reusable trust score.
+- `explainability` (the original single-package stub reserved in Phase 1)
+  is superseded by the five real packages listed in `architecture.md`'s
+  "Phase 6 status" for actual explanation logic; the stub package itself
+  is left untouched (still exports only `PACKAGE_NAME` plus a passing
+  test), exactly the same deliberate-non-removal precedent Phase 4/5 set
+  for `risk-intelligence`/`decision-intelligence`.
+- One deliberate scoping boundary remains: explanations are still
+  generated **per risk assessment or per decision assessment**, not as a
+  portfolio-level or cross-subject explanation. There is no single report
+  explaining "why did the system behave this way across every open risk
+  this week" - that kind of aggregate/trend explanation is natural
+  Phase 7+ work, not implemented here.
+
+Stage 7 (trust scoring) is unchanged from Phase 5's status -
+`trust-intelligence` remains an unimplemented stub package. Every field
+Phase 7 will need is already available to depend on:
+`ExplainabilityReport.confidence`, `.evidenceCompleteness`, and
+`.limitations` for a risk or decision assessment are already real,
+queryable fields today (see `architecture.md`'s "Readiness for Phase 7").
+
+Stage 9 (incident correlation, Phase 3), stage 5 (risk analysis, Phase 4),
+stage 6 (decision recommendation, Phase 5), and stage 8 (explanation
+generation, Phase 6) now compose cleanly end to end: correlation informs
+risk scoring, risk assessments are the sole input Decision Intelligence
+consumes, and both risk and decision assessments are the sole input the
+Explainability Engine consumes (`explainability-engine` depends on
+`risk-engine`/`decision-engine`/`incident-intelligence`/
+`operational-memory` for reads, never the reverse) - an explanation is
+never generated from raw events directly, only from an already-completed
+risk or decision assessment.

@@ -40,10 +40,19 @@ Each package is a single-purpose library with one reason to change:
   monolithic `risk-intelligence` package (a deliberate deviation from the
   originally sketched five-package intelligence layer - see "Deviations"
   below).
-- **decision-intelligence**, **trust-intelligence**, **explainability** -
-  still-unimplemented stages of the intelligence pipeline (see
-  `intelligence-pipeline.md`). Each will take structured input and return
-  structured output; none will format HTML or HTTP responses.
+- **decision-models**, **decision-policies**, **decision-ranking**,
+  **decision-simulator**, **decision-engine** - the Decision Intelligence
+  stage (Phase 5; see `intelligence-pipeline.md` and this document's
+  Phase 5 status below), split the same way risk's five packages are.
+- **explanation-models**, **evidence-engine**, **reasoning-engine**,
+  **narrative-generator**, **explainability-engine** - the Explainability
+  Engine (Phase 6; see this document's Phase 6 status below). Deterministic
+  and evidence-backed by construction: no package in this stage calls a
+  model or generates free text outside a fixed template.
+- **trust-intelligence** - still-unimplemented stage of the intelligence
+  pipeline (see `intelligence-pipeline.md`, "Phase 7 - Trust & Confidence
+  Engine"). Will take structured input and return structured output; will
+  not format HTML or HTTP responses.
 - **incident-intelligence** - correlation, timeline, and event-graph
   reads (Phase 3).
 - **shared-types** - cross-cutting types with no business logic
@@ -85,9 +94,21 @@ integrations/editions  →  nexus-api (Event Gateway)  →  operational-memory
                                                                 → risk-scoring (weighted 0-100 score)
                                                                 → risk-explanations (reasoning trace, summary, recommendation)
                                                                 → risk_assessments / risk_evidence / risk_history (persisted)
-                                                          → decision-intelligence    [not yet implemented]
+                                                          → risk_assessments.decisionEvaluatedAt = NULL (queued)
+                                                             → nexus-worker poll loop  \
+                                                             → nexus-api POST /api/v1/decision/evaluate[/batch]  } decision-engine
+                                                                → decision-policies (policy interpreter)
+                                                                → decision-ranking (weighted candidate scoring)
+                                                                → decision-simulator (what-if simulation)
+                                                                → decision_assessments / decision_options / decision_history (persisted)
+                                                          → risk_assessments.explainedAt / decision_assessments.explainedAt = NULL (queued)
+                                                             → nexus-worker poll loop  \
+                                                             → nexus-api POST /api/v1/explain/risk|decision/:id  } explainability-engine
+                                                                → evidence-engine (citation building + grounding validation)
+                                                                → reasoning-engine (6-type reasoning chain, rule/policy matches)
+                                                                → narrative-generator (5 audience narratives)
+                                                                → explanations / reasoning_steps / evidence_links / rule_matches / policy_matches / decision_traces / risk_traces (persisted)
                                                           → trust-intelligence       [not yet implemented]
-                                                          → explainability           [not yet implemented]
 ```
 
 Risk evaluation is deliberately **not** wired into the synchronous
@@ -165,6 +186,47 @@ or fails ingestion (see `intelligence-pipeline.md` and
   evidence is stored as jsonb directly on `decision_assessments`, the same
   way `risk_assessments.reasoningTrace` is jsonb rather than a separate
   table.
+- **One `explainability-engine` package became five** (`explanation-models`,
+  `evidence-engine`, `reasoning-engine`, `narrative-generator`,
+  `explainability-engine`, Phase 6) - the same reasoning as risk's and
+  decision's five-package splits above, one package per genuinely separate
+  concern (type/schema contract, evidence citation/grounding, reasoning
+  chain assembly, narrative templating, orchestration/persistence layer).
+  `explainability-engine` is the one nexus-api/nexus-worker depend on.
+- **The Phase 1 reserved `packages/explainability` stub package was left
+  untouched, not renamed into the Phase 6 deliverable.** Phase 1 reserved
+  a package boundary named `explainability` for this stage; the Phase 6
+  spec's own package list names five differently-named packages instead
+  (`explainability-engine` among them). Rather than silently repurpose or
+  delete the Phase 1 stub, it was left in place exactly as Phase 1 built
+  it (`PACKAGE_NAME` export + one test) and the five Phase 6 spec'd
+  packages were added alongside it. Nothing depends on the stub; it is
+  effectively dead and a natural cleanup candidate in a later phase.
+- **`explainability-engine` imports `@denarixx/risk-engine` and
+  `@denarixx/decision-engine` directly** (for `getRiskAssessment`,
+  `getDecisionAssessment`, `listAllRules`, `listAllPolicies`) rather than
+  re-reading their tables with its own queries - the same
+  consume-not-duplicate dependency direction `decision-engine` already
+  established toward `risk-engine` in Phase 5 (Explainability depends on
+  Risk and Decision, never the reverse).
+- **`reasoning-engine`'s reasoning chain re-cites, never recomputes,
+  `risk-explanations`'/`decision-engine`'s own already-persisted
+  reasoning traces.** A risk assessment's `rule_matched` step and a
+  decision's `policy_evaluated`/`option_ranked` steps are read directly
+  off `risk_assessments.reasoningTrace`/`decision_assessments.reasoningTrace`
+  and re-projected into the six canonical trace types
+  (rule/risk/policy/decision/timeline/correlation); no rule or policy is
+  re-evaluated by explainability-engine itself.
+- **No dedicated raw timeline/correlation queue exists for the Phase 6
+  background worker** - `explainPolling` polls
+  `risk_assessments.explainedAt IS NULL` and
+  `decision_assessments.explainedAt IS NULL` only, the same scoped-down
+  choice `decisionPolling` already made for Phase 5 (polling
+  `risk_assessments.decisionEvaluatedAt IS NULL` rather than raw events).
+  A timeline/correlation change that actually matters already surfaces as
+  a risk or decision re-evaluation upstream, so it is still covered
+  end-to-end; see "Phase 6 status" below for the one carried-over
+  staleness caveat this inherits from Phase 5.
 
 ## Phase 1 status
 
@@ -725,3 +787,292 @@ Five new enums, all derived from the same const arrays
 `@denarixx/decision-models` exports (never duplicated):
 `decision_status`, `decision_priority`, `decision_policy_effect`,
 `decision_feedback_type`, `decision_approval_status`.
+
+## Phase 6 status: Explainability Engine
+
+Phase 6 adds a deterministic, evidence-backed Explainability Engine that
+explains every Risk Assessment and every Decision Assessment already
+produced by Phases 4/5. It is explicitly **not** an LLM and calls no
+model of any kind: every sentence in every narrative is a fixed template
+filled with already-computed, already-persisted data, and every statement
+is traceable back to a concrete evidence citation. Re-running generation
+against the same subject at the same point in time always produces
+byte-identical output (aside from the assigned `explanationId`).
+
+### Package responsibilities
+
+- **`explanation-models`** - the Zod contract layer: `ExplainabilityReport`
+  (the full output, 25 fields), `ReasoningStep`/`ReasoningChain` (the six
+  `REASONING_TRACE_TYPES`: `rule`, `risk`, `policy`, `decision`,
+  `timeline`, `correlation`), `EvidenceLink` (the seven
+  `EVIDENCE_SOURCE_TYPES`: `event`, `correlation_group`, `timeline`,
+  `risk_rule`, `risk_assessment`, `decision_policy`, `historical_decision`),
+  `RuleMatch`, `PolicyMatch`, `Narrative`/`NARRATIVE_AUDIENCES` (the five
+  audiences: `executive`, `technical`, `operator`, `auditor`,
+  `developer_summary`), and `VisualGraph`/`VISUAL_GRAPH_TYPES` (the five
+  graph types: `decision_tree`, `reasoning_graph`, `timeline_graph`,
+  `evidence_graph`, `dependency_graph`).
+- **`evidence-engine`** - turns already-existing data (a risk assessment's
+  own `supportingEvidence`, a decision's own `supportingEvidence`, a
+  correlation group, a timeline window, a risk rule, decision policies)
+  into stable, deterministically-`id`'d `EvidenceLink` rows
+  (`evidenceLinkId(sourceType, sourceId)` - never random). Also owns
+  `validateEvidenceGrounding`, which enforces the spec's hard rule ("No
+  explanation may reference information that does not exist") by checking
+  every link's `(sourceType, sourceId)` against a known-ids index built
+  directly from the real context objects gathered for that subject -
+  throwing `EvidenceIntegrityError` (never silently dropping) on any
+  dangling reference.
+- **`reasoning-engine`** - assembles the ordered reasoning chain and the
+  rule/policy match records. `buildReasoningChain` re-projects
+  already-computed facts into the worked example the Phase 6 spec
+  describes (Event → Correlation → Risk Rule → Risk Score → Decision
+  Policy → Decision Ranking/Recommendation), omitting any step whose
+  underlying data is absent rather than fabricating it. `buildRuleMatches`
+  and `buildPolicyMatches` reconstruct match records directly from
+  `risk_assessments.reasoningTrace`/`decision_assessments.reasoningTrace`
+  and the live rule/policy definitions - nothing is re-evaluated.
+- **`narrative-generator`** - five deterministic, template-filled
+  narratives per report (`generateNarratives`), each targeting a
+  different audience (business summary, rule/policy/scoring detail,
+  actionable next steps + rollback, evidence coverage + compliance,
+  structural/debug counts). Mirrors `risk-explanations`' template
+  philosophy exactly: string interpolation over concrete fields, never a
+  model call.
+- **`explainability-engine`** - the orchestration/persistence layer
+  nexus-api/nexus-worker depend on, mirroring `decision-engine`'s file
+  layout (`context.ts`, `build.ts`, `graphs.ts`, `limitations.ts`,
+  `mappers.ts`, `persist.ts`, `evaluate.ts`, `reads.ts`, `replay.ts`,
+  `memory.ts`). `context.ts` gathers a risk assessment (and, for a
+  decision-subject explanation, its owning decision assessment too) plus
+  the rule/policy/correlation-group/timeline data that produced it, by
+  calling `risk-engine`/`decision-engine`/`incident-intelligence`/
+  `operational-memory`'s own exported read functions - never by
+  re-querying their tables directly. `build.ts` is the pure heart: given a
+  gathered context, it deterministically assembles the full
+  `ExplainabilityReport` (evidence, reasoning chain, matches, five
+  narratives, five visual graphs, confidence, evidence completeness,
+  contributing factors, limitations) with no database access at all.
+  `persist.ts` is the only place anything is written.
+
+### Reasoning chain design
+
+Every `ReasoningStep` is tagged with exactly one of the six trace types
+and carries `evidenceIds` pointing at real `EvidenceLink` entries (never
+inline evidence). For a risk-only explanation the chain is
+`[timeline?, correlation?, rule, risk]`; for a decision explanation it
+extends to `[timeline?, correlation?, rule, risk, policy?, decision]` -
+the decision explanation always covers *both* the risk and the decision
+that reviewed it, since a decision cannot be understood without the risk
+it responded to. `rule`/`risk` steps are always present because
+risk-engine never persists an assessment without exactly one rule having
+matched; `policy`/`decision` steps only appear when a decision exists.
+
+### Evidence engine design
+
+Every one of the seven evidence source types maps onto data a prior phase
+already produced and persisted - nothing is synthesized. A risk
+assessment's own `supportingEvidence` items (already required non-empty
+by Phase 4) are re-projected 1:1; a decision's own `supportingEvidence`
+items likewise; a correlation group, timeline window, matched rule, and
+matched policies are each cited once. `dedupeEvidenceLinks` collapses
+citations produced by more than one builder for the same underlying fact
+(e.g. an event cited both via risk evidence and via a timeline window) to
+one row. The one deliberately-scoped edge case: when the rule that
+produced a risk assessment has since been deleted, the evidence citation
+and reasoning step both fall back to the assessment's own snapshotted
+`reasoningTrace` detail rather than failing - documented as a
+`limitations` entry on the report itself, not silently swallowed.
+
+### Narrative generator design
+
+Five audiences, one deterministic template function each
+(`buildExecutiveNarrative`, `buildTechnicalNarrative`,
+`buildOperatorNarrative`, `buildAuditorNarrative`,
+`buildDeveloperSummaryNarrative`), composed by `generateNarratives`. Every
+value substituted in is a concrete field already present on the gathered
+context or already-computed reasoning/evidence/match data - no free-text
+generation, no model call, and (verified by test) the exact same input
+always produces the exact same five strings.
+
+### Visual reasoning graphs
+
+`explainability-engine/graphs.ts` builds all five graph types
+(`buildDecisionTreeGraph`, `buildReasoningGraph`, `buildTimelineGraph`,
+`buildEvidenceGraph`, `buildDependencyGraph`) as a pure re-projection of
+the report's own already-computed reasoning chain, evidence links, and
+gathered context objects into `{ nodes, edges }` structures intended for
+UI consumption (e.g. a force-directed or tree layout in nexus-console) -
+no new computation happens in this file, only node/edge construction from
+data assembled elsewhere.
+
+### Persistence and the upsert-by-pattern convention
+
+`explanations` is keyed one-active-row-per `(tenantId, subjectType,
+subjectId)`, the same convention `risk_assessments`/`decision_assessments`
+use, enforced by a DB unique index. `subjectId` is a plain, always-non-null
+column (duplicating whichever of `riskAssessmentId`/`decisionAssessmentId`
+is populated) rather than a Postgres partial index, since no precedent for
+partial indexes exists elsewhere in this schema. The six child tables
+(`reasoning_steps`, `evidence_links`, `rule_matches`, `policy_matches`,
+`decision_traces`, `risk_traces`) are replaced wholesale on every
+generation - the `explanations` row's own jsonb columns are the fast-read
+source of truth; the child tables mirror them for per-row querying and
+audit, exactly mirroring `decision_options`' "safe to replace wholesale
+each time" convention. `evidence_links.reasoningStepId` is populated by
+inverting each reasoning step's `evidenceIds` against the just-inserted
+step rows' real ids, so `GET /api/v1/explain/:id/reasoning` can
+reconstruct each step's `evidenceIds` correctly on read.
+
+### Determinism
+
+Exactly Phase 4/5's rule: every explainability-engine/reasoning-engine/
+evidence-engine/narrative-generator function takes `now`/`asOf` as an
+explicit, injected parameter rather than reading the real clock
+internally, so the same gathered context evaluated with the same `now`
+always produces the same reasoning chain, evidence links, matches,
+narratives, graphs, and confidence/completeness scores - verified
+directly by determinism tests (`replayExplanation` called twice against
+the same context, asserted byte-identical) and what makes historical
+replay meaningful.
+
+### Sequence: automatic generation (the common path)
+
+```
+risk/decision-engine        nexus-worker           explainability-engine          Postgres
+     |                          |                          |                          |
+persist risk or decision------------------------------------------------------------->|
+     |  (explainedAt=NULL on risk_assessments / decision_assessments)                 |
+     |                          |--poll: explainedAt IS NULL, LIMIT batchSize (both queues)-->|
+     |                          |<--pending risk + decision assessments-------------|
+     |                          |--resolve TenantContext (any active API key)-------->|
+     |                          |--generateExplanationFor{Risk,Decision}Assessment--->|
+     |                          |                          |--gather context (risk/decision-engine, incident-intelligence, operational-memory)-->|
+     |                          |                          |--build evidence links + validate grounding (evidence-engine)     |
+     |                          |                          |--build reasoning chain + rule/policy matches (reasoning-engine)  |
+     |                          |                          |--generate 5 narratives (narrative-generator)                     |
+     |                          |                          |--build 5 visual graphs                                          |
+     |                          |                          |--upsert explanations, replace all 6 child tables (one transaction)>|
+     |                          |                          |--mark {risk,decision}_assessments.explainedAt = now------------->|
+     |                          |<--ExplainabilityReport | null-|                          |
+```
+
+### Sequence: on-demand generation and reads (nexus-api)
+
+```
+Client                     nexus-api                explainability-engine          Postgres
+  |                            |                            |                            |
+  |--POST /api/v1/explain/risk/:riskAssessmentId------------>|                            |
+  |                            |--explainabilityEngine.generateExplanationForRiskAssessment>|
+  |                            |                            |  (same path as above)       |
+  |                            |<--ExplainabilityReport | null-|                            |
+  |<--200 data | 404 NOT_FOUND-|                            |                            |
+  |                            |                            |                            |
+  |--GET /api/v1/explain/:explanationId/reasoning------------>|                            |
+  |                            |--getReasoningSteps(tenant, explanationId)----------------->|
+  |                            |<--ReasoningStep[] | null-----|                            |
+  |<--200 data | 404 NOT_FOUND-|                            |                            |
+```
+
+### Database schema (Phase 6 additions - migrations `0005`/`0006`)
+
+Two columns on existing tables:
+
+- `risk_assessments.explainedAt` (nullable timestamp, indexed) - `NULL`
+  means "no explanation generated yet"; the queue signal
+  `nexus-worker`'s explanation-generation poll loop reads for the risk
+  queue, exactly mirroring `decisionEvaluatedAt`'s role for Phase 5.
+- `decision_assessments.explainedAt` (nullable timestamp, indexed) - same
+  role, for the decision queue.
+
+Seven new tables:
+
+- **`explanations`** - `id, tenantId, subjectType, subjectId,
+  riskAssessmentId (FK, nullable), decisionAssessmentId (FK, nullable),
+  systemId, entityId (nullable), summary, narrativeExecutive,
+  narrativeTechnical, narrativeOperator, narrativeAuditor,
+  narrativeDeveloperSummary, reasoningChain (jsonb), evidenceLinks (jsonb),
+  ruleMatches (jsonb), policyMatches (jsonb), visualGraphs (jsonb),
+  confidence, evidenceCompleteness, contributingFactors (text[]),
+  limitations (text[]), generatorVersion, createdAt, updatedAt`. Unique
+  index on `(tenantId, subjectType, subjectId)`; indexes on `tenantId`,
+  `systemId`, `entityId`, `subjectType`, `riskAssessmentId`,
+  `decisionAssessmentId`, `createdAt`.
+- **`reasoning_steps`** - `id, explanationId (FK), tenantId (FK),
+  stepOrder, traceType, description, sourceId (nullable), occurredAt
+  (nullable), detail (jsonb), createdAt`. Replaced wholesale on every
+  fresh generation. Indexes on `explanationId`, `tenantId`, `traceType`,
+  `stepOrder`.
+- **`evidence_links`** - `id, explanationId (FK), tenantId (FK),
+  reasoningStepId (FK, nullable, cascade), sourceType, sourceId,
+  description, value (jsonb, nullable), capturedAt, createdAt`. Indexes
+  on `explanationId`, `tenantId`, `reasoningStepId`, `sourceType`,
+  `sourceId`.
+- **`rule_matches`** - `id, explanationId (FK), tenantId (FK), ruleId
+  (FK, nullable, set null on delete), ruleName, riskType, category,
+  matched, conditionSummary, createdAt`. Indexes on `explanationId`,
+  `tenantId`, `ruleId`.
+- **`policy_matches`** - `id, explanationId (FK), tenantId (FK), policyId
+  (FK, nullable, set null on delete), policyName, effect, matched,
+  blocked, requiredApprovalRoles (text[]), createdAt`. Indexes on
+  `explanationId`, `tenantId`, `policyId`.
+- **`decision_traces`** - `id, explanationId (FK), tenantId (FK),
+  decisionAssessmentId (FK), stepOrder, stepKind, description, createdAt`.
+  A verbatim cross-link to `decision_assessments.reasoningTrace`, not a
+  recomputation. Indexes on `explanationId`, `tenantId`,
+  `decisionAssessmentId`.
+- **`risk_traces`** - `id, explanationId (FK), tenantId (FK),
+  riskAssessmentId (FK), stepOrder, stepKind, description, createdAt`. The
+  same cross-link convention as `decision_traces`, for the risk side.
+  Indexes on `explanationId`, `tenantId`, `riskAssessmentId`.
+
+All FKs cascade on `explanationId`/owning assessment id except
+`rule_matches.ruleId` and `policy_matches.policyId`, which set `NULL` on
+delete (a match record should survive its referenced rule/policy being
+removed later, the same convention `decision_simulations.decisionId`
+already established in Phase 5).
+
+Five new enums, all derived from the same const arrays
+`@denarixx/explanation-models` exports (never duplicated):
+`explanation_subject_type`, `reasoning_trace_type`,
+`evidence_source_type`, `narrative_audience`, `visual_graph_type`.
+
+### Known limitations (Phase 6)
+
+- **The same staleness caveat Phase 5 carries forward unchanged**: a risk
+  or decision assessment's *first* evaluation is always auto-queued for
+  explanation; a subsequent re-evaluation of an already-explained
+  assessment is not automatically re-queued (`explainedAt` is not
+  re-cleared to `null` on re-evaluation). On-demand generation via
+  `POST /api/v1/explain/risk|decision/:id` always produces a fresh report
+  regardless.
+- **Policy-to-approval attribution is aggregate, not per-policy** when
+  more than one `require_approval` policy matched the same decision -
+  `decision-engine` does not track which specific policy produced which
+  specific approval slot, so `PolicyMatch.requiredApprovalRoles`
+  attributes the decision's full `requiredApprovals` list to every
+  matching `require_approval` policy collectively. Surfaced as a
+  `limitations` entry on the report itself when this applies, not a
+  silent gap.
+- **No dedicated raw timeline/correlation change queue** - see this
+  document's "Deviations" section above for the full reasoning; a
+  timeline/correlation change that materially matters already surfaces as
+  a risk or decision re-evaluation upstream of the explanation queue.
+- **Visual graphs are structural, not laid out** - `graphs.ts` produces
+  `{ nodes, edges }` data only; actual force-directed/tree positioning is
+  left to whatever nexus-console (or another UI consumer) renders them
+  with, consistent with this stage never formatting HTML/HTTP responses.
+
+### Readiness for Phase 7 - Trust & Confidence Engine
+
+Phase 6 leaves `trust-intelligence` as the one remaining unimplemented
+pipeline stage (see `intelligence-pipeline.md`). Phase 7 can depend
+directly on `explainability-engine`'s exported read functions
+(`getExplanation`, `getExplanationBySubject`, `getReasoningStepsList`,
+`getEvidenceLinksList`) the same way `decision-engine` depends on
+`risk-engine` and `explainability-engine` depends on both - a trust/
+confidence score for a risk or decision assessment can reasonably be
+computed in part from that assessment's own `explanation.confidence`,
+`explanation.evidenceCompleteness`, and `explanation.limitations`, all of
+which already exist as real, queryable fields today. No schema or package
+boundary changes are anticipated to be required before Phase 7 can begin.
