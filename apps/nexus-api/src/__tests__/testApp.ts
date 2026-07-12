@@ -5,6 +5,8 @@ import { createOperationalMemory, generateApiKey } from "@denarixx/operational-m
 import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { DEFAULT_RISK_RULES } from "@denarixx/risk-rules";
+import { createDecisionEngine } from "@denarixx/decision-engine";
+import { DEFAULT_DECISION_POLICIES } from "@denarixx/decision-policies";
 import { __resetEnvCacheForTests, loadEnv } from "@denarixx/config";
 import { buildApp } from "../app.js";
 
@@ -33,6 +35,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
   const memory = createOperationalMemory(db);
   const incidentIntelligence = createIncidentIntelligence(db);
   const riskEngine = createRiskEngine(db);
+  const decisionEngine = createDecisionEngine(db);
 
   const [tenant] = await db.insert(schema.tenants).values({ name: "Test Tenant", slug: `test-${Date.now()}` }).returning();
   const { plaintext, hash, prefix } = generateApiKey();
@@ -50,6 +53,11 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
   // rather than an empty rule set. The "other" tenant is intentionally left
   // unseeded - tenant-isolation tests should not assume it has rules.
   await riskEngine.seedDefaultRules({ tenantId: tenant!.id, apiKeyId: apiKey!.id }, DEFAULT_RISK_RULES);
+  // Same rationale as the default risk rules above - decision route tests
+  // should exercise real policy evaluation, not an empty policy set. The
+  // "other" tenant is intentionally left unseeded (tenant-isolation tests
+  // should not assume it has policies either).
+  await decisionEngine.seedDefaultPolicies({ tenantId: tenant!.id, apiKeyId: apiKey!.id }, DEFAULT_DECISION_POLICIES);
 
   __resetEnvCacheForTests();
   const env = loadEnv(baseTestEnv);
@@ -57,6 +65,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
     memory,
     incidentIntelligence,
     riskEngine,
+    decisionEngine,
     checkDatabase: async () => true,
     streamHeartbeatIntervalMs: options.streamHeartbeatIntervalMs
   });
@@ -65,8 +74,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
     app,
     db,
     tenantId: tenant!.id,
-    apiKeyPlaintext: plaintext,
     apiKeyId: apiKey!.id,
+    apiKeyPlaintext: plaintext,
     otherTenantApiKeyPlaintext: otherKey.plaintext,
     close: async () => {
       await app.close();

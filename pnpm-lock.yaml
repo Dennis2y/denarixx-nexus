@@ -69,6 +69,15 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:../../packages/decision-engine
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../../packages/decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../../packages/decision-policies
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
