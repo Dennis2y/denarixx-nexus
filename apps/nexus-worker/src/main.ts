@@ -4,9 +4,11 @@ import { createDatabaseClient } from "@denarixx/database";
 import { createRiskEngine } from "@denarixx/risk-engine";
 import { createDecisionEngine } from "@denarixx/decision-engine";
 import { createExplainabilityEngine } from "@denarixx/explainability-engine";
+import { createTrustEngine } from "@denarixx/trust-engine";
 import { runRiskEvaluationCycle } from "./riskPolling/cycle.js";
 import { runDecisionEvaluationCycle } from "./decisionPolling/cycle.js";
 import { runExplanationGenerationCycle } from "./explainPolling/cycle.js";
+import { runTrustAssessmentGenerationCycle } from "./trustPolling/cycle.js";
 
 /**
  * nexus-worker is the home for background/async processing that should not
@@ -38,6 +40,12 @@ import { runExplanationGenerationCycle } from "./explainPolling/cycle.js";
  * `decision_assessments.explainedAt IS NULL` on the same fixed interval
  * - see explainPolling/cycle.ts for the full rationale and the one
  * carried-over staleness caveat.
+ *
+ * Phase 7 scope: automatic Trust & Confidence Engine generation, polling
+ * both `risk_assessments.explainedAt IS NOT NULL AND trustedAt IS NULL`
+ * and the same shape for `decision_assessments` - see
+ * trustPolling/cycle.ts for the full rationale and the one carried-over
+ * staleness caveat.
  */
 async function main() {
   const env = loadEnv();
@@ -54,26 +62,30 @@ async function main() {
   const riskEngine = createRiskEngine(db);
   const decisionEngine = createDecisionEngine(db);
   const explainabilityEngine = createExplainabilityEngine(db);
+  const trustEngine = createTrustEngine(db);
 
   logger.info(
     {
       intervalMs: env.NEXUS_WORKER_POLL_INTERVAL_MS,
       riskBatchSize: env.NEXUS_WORKER_RISK_BATCH_SIZE,
       decisionBatchSize: env.NEXUS_WORKER_DECISION_BATCH_SIZE,
-      explainBatchSize: env.NEXUS_WORKER_EXPLAIN_BATCH_SIZE
+      explainBatchSize: env.NEXUS_WORKER_EXPLAIN_BATCH_SIZE,
+      trustBatchSize: env.NEXUS_WORKER_TRUST_BATCH_SIZE
     },
     "nexus-worker started"
   );
 
-  // Three independent in-flight guards - a slow decision cycle (which reads
+  // Four independent in-flight guards - a slow decision cycle (which reads
   // risk assessments risk-evaluation itself just produced) must not be
-  // blocked waiting on a slow risk cycle, and an explanation cycle (which
+  // blocked waiting on a slow risk cycle, an explanation cycle (which
   // reads both risk and decision assessments) must not be blocked on
-  // either; they poll different queues and share nothing but the same
-  // timer tick.
+  // either, and a trust cycle (which reads already-explained assessments)
+  // must not be blocked on any of the three; they poll different queues
+  // and share nothing but the same timer tick.
   let riskCycleInFlight = false;
   let decisionCycleInFlight = false;
   let explainCycleInFlight = false;
+  let trustCycleInFlight = false;
 
   const tick = () => {
     // Guards against a slow cycle overlapping with the next timer fire -
@@ -115,6 +127,19 @@ async function main() {
         })
         .finally(() => {
           explainCycleInFlight = false;
+        });
+    }
+
+    if (trustCycleInFlight) {
+      logger.debug("skipping tick - previous trust assessment generation cycle still in flight");
+    } else {
+      trustCycleInFlight = true;
+      runTrustAssessmentGenerationCycle(db, trustEngine, logger, env.NEXUS_WORKER_TRUST_BATCH_SIZE)
+        .catch((err) => {
+          logger.error({ err }, "trust assessment generation cycle failed unexpectedly");
+        })
+        .finally(() => {
+          trustCycleInFlight = false;
         });
     }
   };

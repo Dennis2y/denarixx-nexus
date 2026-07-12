@@ -32,7 +32,9 @@ const envSchema = z.object({
   /** Phase 5: how many pending risk assessments (decisionEvaluatedAt IS NULL) the decision-evaluation cycle picks up per tick - same rationale/shape as NEXUS_WORKER_RISK_BATCH_SIZE. */
   NEXUS_WORKER_DECISION_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(50),
   /** Phase 6: how many pending risk/decision assessments (explainedAt IS NULL) the explanation-generation cycle picks up per tick, per queue - same rationale/shape as NEXUS_WORKER_DECISION_BATCH_SIZE. */
-  NEXUS_WORKER_EXPLAIN_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(50)
+  NEXUS_WORKER_EXPLAIN_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(50),
+  /** Phase 7: how many pending, already-explained risk/decision assessments (explainedAt IS NOT NULL AND trustedAt IS NULL) the trust-assessment-generation cycle picks up per tick, per queue - same rationale/shape as NEXUS_WORKER_EXPLAIN_BATCH_SIZE. */
+  NEXUS_WORKER_TRUST_BATCH_SIZE: z.coerce.number().int().positive().max(500).default(50)
 });
 
 export type NexusEnv = z.infer<typeof envSchema>;

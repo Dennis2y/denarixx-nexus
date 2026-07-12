@@ -230,6 +230,9 @@ importers:
       '@denarixx/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@denarixx/trust-engine':
+        specifier: workspace:*
+        version: link:../../packages/trust-engine
       pino:
         specifier: ^9.6.0
         version: 9.14.0
