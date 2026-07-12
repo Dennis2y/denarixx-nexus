@@ -550,6 +550,34 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/reasoning-engine:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/evidence-engine':
+        specifier: workspace:*
+        version: link:../evidence-engine
+      '@denarixx/explanation-models':
+        specifier: workspace:*
+        version: link:../explanation-models
+      '@denarixx/incident-intelligence':
+        specifier: workspace:*
+        version: link:../incident-intelligence
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/risk-engine:
     dependencies:
       '@denarixx/database':
