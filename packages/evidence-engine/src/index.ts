@@ -1,0 +1,11 @@
+export { evidenceLinkId } from "./id.js";
+export { buildEvidenceFromRiskAssessment } from "./fromRisk.js";
+export { buildEvidenceFromDecisionAssessment } from "./fromDecision.js";
+export { buildEvidenceFromCorrelationGroup } from "./fromCorrelation.js";
+export { buildEvidenceFromTimeline } from "./fromTimeline.js";
+export { buildEvidenceFromRiskRule } from "./fromRule.js";
+export { buildEvidenceFromPolicies } from "./fromPolicy.js";
+export { dedupeEvidenceLinks } from "./dedupe.js";
+export { validateEvidenceGrounding, EvidenceIntegrityError } from "./validate.js";
+export type { KnownSourceIds } from "./validate.js";
+export { computeEvidenceCompleteness } from "./completeness.js";
