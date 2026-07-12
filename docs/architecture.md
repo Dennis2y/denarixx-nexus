@@ -139,6 +139,32 @@ or fails ingestion (see `intelligence-pipeline.md` and
   modes fully decoupled from both ingestion (which must stay fast and
   always-succeed) and live-bus delivery (which must stay real-time) - see
   "Phase 4 status" below for the reasoning in full.
+- **One `decision-intelligence` package became five** (`decision-models`,
+  `decision-policies`, `decision-ranking`, `decision-simulator`,
+  `decision-engine`, Phase 5) - the same reasoning as risk's five-package
+  split above, one package per genuinely separate concern (type/schema
+  contract, policy interpreter, ranking/scoring formula, what-if
+  simulator, orchestration/persistence layer). `decision-engine` is the
+  one nexus-api/nexus-worker depend on.
+- **`decision-engine` imports `@denarixx/risk-engine` directly** (for
+  `getRiskAssessment`) rather than re-reading `risk_assessments` with its
+  own query - the Decision Intelligence Engine's whole job is to consume
+  already-produced Risk Assessments, so reusing risk-engine's own
+  tenant-scoped, evidence-hydrated read is the correct dependency
+  direction (Decision depends on Risk, never the reverse), not a shortcut.
+- **No dedicated `maintenance_windows` table exists in Phase 5** - the
+  Phase 5 spec's own 7-table list for the Decision Intelligence Engine
+  does not include one, so `decision-policies`' `inMaintenanceWindow`
+  condition is fully implemented and tested, but `decision-engine` always
+  supplies an empty window list today (documented in `context.ts`). A
+  tenant-configurable maintenance-window surface is natural Phase 6+ work,
+  not a silent gap - see "Known limitations" in the Phase 5 completion
+  report.
+- **No dedicated `decision_evidence` table exists either**, for the same
+  reason (the spec's own table list omits it) - a decision's supporting
+  evidence is stored as jsonb directly on `decision_assessments`, the same
+  way `risk_assessments.reasoningTrace` is jsonb rather than a separate
+  table.
 
 ## Phase 1 status
 
@@ -432,3 +458,270 @@ Six new tables:
 All FKs cascade on their owning `tenantId`/`riskId` except
 `risk_assessments.correlationGroupId`, which sets `NULL` on delete (an
 assessment must survive its correlation group being pruned).
+
+## Phase 5 status: Decision Intelligence Engine
+
+Phase 5 adds the second intelligence layer - deterministic, policy-driven,
+explainable decision-making over completed Risk Assessments. Exactly like
+Phase 4, this is explicitly **not** an LLM and **not** generative AI:
+every candidate action's numbers come from a fixed, documented lookup
+table (`@denarixx/decision-ranking`'s `DECISION_TYPE_PROFILES`) or a plain
+average of real recorded feedback, every policy is stored data interpreted
+by a generic tree-walker, and the same input always produces the same
+output.
+
+### Package responsibilities
+
+- **`decision-models`** - the Zod contract every other decision package
+  agrees on: `DecisionAssessment` (the exact Phase 5 output field list),
+  `DecisionOption`, the `PolicyConditionNode` DSL (6 leaf kinds:
+  `fieldCompare`, `fieldExists`, `riskLevelAtLeast`, `inMaintenanceWindow`,
+  `timeOfDayBetween`, `dayOfWeekIn`), `DecisionPolicyDefinition`,
+  `DecisionRankingWeights` (10 named factors, matching the spec's ranking
+  section exactly), `TradeOffAnalysis`, `ExecutionConstraints`,
+  `DecisionHistoryEntry`, `DecisionFeedbackRecord`, and
+  `DecisionSimulationResult`.
+- **`decision-policies`** - `evaluatePolicyConditionTree`, a single
+  generic interpreter for the AND/OR/NOT policy condition trees stored in
+  `decision_policies.conditions` (no policy's specific thresholds live in
+  application code), plus `evaluatePolicies` which folds every matching
+  policy's effect (`allow`/`block`/`require_approval`/`adjust_priority`)
+  into one outcome per candidate - `block` always wins regardless of
+  ordering. Includes `DEFAULT_DECISION_POLICIES`, three illustrative
+  policies covering the spec's approval/maintenance-window/time-based
+  categories.
+- **`decision-ranking`** - `DECISION_TYPE_PROFILES` (the deterministic
+  per-decision-type effectiveness/cost table for all 14 built-in decision
+  types, see "Ranking algorithm" below), `scoreCandidate`/`rankCandidates`
+  (the weighted-scoring formula across the spec's exact 10 ranking
+  factors), and `toDecisionOption` (maps a ranked candidate to the
+  persisted/public shape).
+- **`decision-simulator`** - `simulateDecision`, a deterministic what-if
+  projection reusing `decision-ranking`'s same profile table (so a
+  simulation and an actual ranked option for the same `decisionType` are
+  always numerically consistent with each other), plus
+  `@denarixx/risk-scoring`'s `scoreToRiskLevel` for the projected level.
+- **`decision-engine`** - orchestrates the above against the database:
+  generates >= 2 candidate `decisionType`s per risk level, evaluates
+  tenant decision policies against each, ranks the policy-compliant
+  survivors, builds the trade-off analysis/reasoning trace/evidence
+  citation, derives priority and execution constraints, and persists
+  transactionally (see "Persistence" below). Also exposes reads,
+  human-approval resolution, feedback recording, policy CRUD/seeding, and
+  safe historical replay.
+
+### Option generation and ranking algorithm
+
+`generateCandidateDecisionTypes(riskLevel)` is a fixed, documented lookup
+table (`decision-engine/candidates.ts`) mapping each of the 5 `RiskLevel`s
+to 3-6 candidate `decisionType`s, always including the essentially
+never-blocked `"Monitor"` baseline - satisfying the spec's "never generate
+only one option" rule structurally, not just by convention. The spec's own
+worked escalation chain (Restart -> Replace -> Escalate -> Monitor ->
+Shutdown) is exactly the `HIGH`/`CRITICAL` rows of this table.
+
+Each candidate is scored by `decision-ranking`'s `scoreCandidate`: the 10
+spec'd factors (risk reduction, implementation cost, operational impact,
+estimated downtime, confidence, historical effectiveness, policy
+compliance, business priority, time sensitivity, tenant preference) are
+each mapped to a `[0, 1]` "goodness" value (inverting the ones where lower
+is better, e.g. cost/downtime), then combined via a tenant-configurable
+weighted sum (`DecisionRankingWeights`, defaults documented in
+`decision-models`) and scaled to an integer 0-100 `decisionScore`.
+Candidates are sorted score-descending, ties broken by risk reduction then
+`decisionType` alphabetically - fully deterministic regardless of input
+array order (verified directly by a determinism test). Rank 1 becomes
+`recommendedAction`; every other survivor becomes an `alternativeActions`
+entry, and every survivor (not just the winner) gets a `tradeOffAnalysis`
+entry, per the spec's explicit requirement.
+
+`businessPriority` is derived from the owning system's criticality tier
+(reusing `@denarixx/risk-models`' own `DEFAULT_CRITICALITY_MULTIPLIERS` -
+no second table invented); `timeSensitivity` is derived from the risk
+assessment's `riskLevel`. `historicalEffectiveness` is a plain average of
+real `decision_feedback` records for that tenant + `decisionType` (neutral
+0.5 when no feedback exists yet) - not an ML/LLM-inferred weight.
+
+### Policy engine design
+
+A policy is stored data (`decision_policies` row), not code - the same
+"rules are data, not code" pattern Phase 4's `risk_rules` established.
+`decisionType`, `decisionStatus`, and every other spec-listed policy
+category (tenant-specific, system-specific, time-based, maintenance
+windows, regulatory constraints, approval requirements, custom business
+logic) are all expressed through the same generic `PolicyConditionNode`
+tree + `effect`/`effectParams` shape - `policyType` is a free descriptive
+label, never a different code path. `decision-engine` runs every enabled
+policy (sorted by `priority` ascending) against every surviving candidate
+before ranking; a `block` effect removes that candidate from the option
+set entirely (never offered, not even as an alternative); `require_approval`
+attaches an `ApprovalRequirement` that both drives `decisionStatus`
+(`proposed` vs `pending_approval`) and seeds `decision_approvals` rows;
+`adjust_priority` shifts the resulting decision's priority.
+
+### Trade-off, reasoning, and evidence
+
+`tradeOffAnalysis` is built for every ranked candidate (winner and
+alternatives alike) from that candidate's own profile-table pros/cons -
+"every recommendation must explain trade-offs" means trade-offs across the
+full option set, not just the one that won. `reasoningTrace` is a flat,
+ordered list of 6 deterministic steps (risk assessment reviewed, options
+generated, policies evaluated, options ranked, trade-offs analyzed,
+evidence cited), template-built from already-computed data exactly like
+Phase 4's `risk-explanations`. `supportingEvidence` cites the source risk
+assessment, every one of its own evidence items, and every policy that
+actually matched and influenced the outcome.
+
+### Persistence: upsert-by-pattern, with an approval-integrity guard
+
+Exactly one `decision_assessments` row exists per unique `(tenantId,
+riskAssessmentId)` pair (a unique index enforces this at the database
+level). Re-evaluation updates that row in place and always appends exactly
+one `decision_history` row - the same append-only-audit-trail convention
+Phase 4 established. The one deliberate divergence from Phase 4's simpler
+"always update in place" rule: **a decision whose status is already
+`approved` or `executed` is never silently overwritten.** A materially
+different re-evaluation in that case is recorded as a `decision_history`
+entry only (`"...was recorded as superseded"`), leaving the human-approved/
+executed row itself untouched - risk assessments carry no such guard
+because no human ever approves a risk assessment, but a decision can be,
+so this integrity rule is Decision-specific.
+
+`decision_options` (the full candidate set backing `GET
+/api/v1/decision/:decisionId/options`) is replaced wholesale on every
+fresh evaluation - it reflects only the latest evaluation, unlike
+`decision_history`'s append-only audit trail, since the spec's own
+7-table list gives `decision_options` no separate versioning requirement.
+`decision_approvals` rows are reconciled additively: a newly-required
+role gets a new `pending` row; an existing approval's disposition is never
+touched by re-evaluation, only by `resolveDecisionApproval`.
+
+### Human approval workflow
+
+`resolveDecisionApproval` (approve or reject one required-approval slot)
+propagates onto the parent decision: any single rejection immediately
+rejects the whole decision; the decision only moves to `approved` once
+every required approval slot has been approved. Every transition writes a
+`decision_history` row with `actor: "api_key:<id>"`, matching
+`operational-memory`'s `audit_logs` actor convention. An already-resolved
+approval cannot be resolved again (throws, surfaced as `409 CONFLICT` over
+HTTP) - an approval decision, once made, is not silently overwritten,
+mirroring the same integrity principle `decision_assessments`' own status
+guard applies at the decision level.
+
+### Determinism
+
+Exactly Phase 4's rule: every decision-engine/decision-simulator function
+takes `now` as an explicit, optional, injected parameter rather than
+reading the real clock internally, so the same risk assessment plus the
+same tenant configuration evaluated with the same `now` always produces
+the same `decisionType`, `decisionScore`, `priority`, reasoning trace, and
+text - verified directly by determinism tests in `decision-ranking` and
+`decision-simulator` (identical inputs, repeated calls, byte-identical
+output), and what makes `replayHistoricalDecisionEvaluation` meaningful.
+
+### Sequence: automatic evaluation (the common path)
+
+```
+risk-engine                nexus-worker              decision-engine               Postgres
+     |                          |                          |                          |
+persistMatchedRule--------------------------------------------------------------------->|
+     |  (decisionEvaluatedAt=NULL on risk_assessments)      |                          |
+     |                          |--poll: decisionEvaluatedAt IS NULL, LIMIT batchSize-->|
+     |                          |<--pending risk assessments------------------------|
+     |                          |--resolve TenantContext (any active API key)-------->|
+     |                          |--evaluateDecisionForRiskAssessment(tenant, riskId)->|
+     |                          |                          |--gather risk assessment (via risk-engine) + system criticality-->|
+     |                          |                          |--generate candidate decisionTypes for this riskLevel            |
+     |                          |                          |--evaluatePolicies per candidate (decision-policies, in-memory)  |
+     |                          |                          |--rankCandidates (decision-ranking, in-memory)                   |
+     |                          |                          |--build reasoning trace / evidence / trade-offs                  |
+     |                          |                          |--upsert decision_assessments, replace decision_options,         |
+     |                          |                          |  insert decision_history + decision_approvals (one transaction)>|
+     |                          |                          |--mark risk_assessments.decisionEvaluatedAt = now--------------->|
+     |                          |<--DecisionAssessment | null-|                          |
+```
+
+### Sequence: on-demand evaluation, approval, and reads (nexus-api)
+
+```
+Client                     nexus-api                  decision-engine               Postgres
+  |                            |                            |                            |
+  |--POST /api/v1/decision/evaluate {riskAssessmentId}------>|                            |
+  |                            |--decisionEngine.evaluateDecisionForRiskAssessment-------->|
+  |                            |                            |  (same path as above)       |
+  |                            |<--DecisionAssessment | null--|                            |
+  |<--200 data | 404 NOT_FOUND-|                            |                            |
+  |                            |                            |                            |
+  |--GET /api/v1/decision/:decisionId/approvals------------->|                            |
+  |                            |--listDecisionApprovals(tenant, decisionId)--------------->|
+  |                            |<--DecisionApproval[] | null--|                            |
+  |--POST .../approvals/:approvalId/resolve {status}-------->|                            |
+  |                            |--resolveDecisionApproval(tenant, decisionId, approvalId)->|
+  |                            |                            |  (transactional: approval row + decision status + history)>|
+  |                            |<--DecisionApproval | 409 (already resolved)---|            |
+  |<--200 data | 409 CONFLICT--|                            |                            |
+```
+
+### Database schema (Phase 5 additions - migrations `0003`/`0004`)
+
+One column on an existing table:
+
+- `risk_assessments.decisionEvaluatedAt` (nullable timestamp, indexed) -
+  `NULL` means "no decision generated yet"; the sole queue signal
+  `nexus-worker`'s decision-evaluation poll loop reads, exactly mirroring
+  `events.riskEvaluatedAt`'s role for Phase 4. See "Known limitations" in
+  the Phase 5 completion report for the one documented staleness caveat
+  (only a risk assessment's *first* evaluation is auto-queued today).
+
+Seven new tables:
+
+- **`decision_assessments`** - `id, tenantId, systemId, entityId
+  (nullable), riskAssessmentId (FK), decisionType, decisionStatus,
+  decisionScore, confidence, priority, recommendedAction (jsonb),
+  alternativeActions (jsonb), reasoningTrace (jsonb), supportingEvidence
+  (jsonb), tradeOffAnalysis (jsonb), estimatedImpact, estimatedCost,
+  estimatedBenefit, estimatedRiskReduction, requiredApprovals (jsonb),
+  rollbackStrategy, executionConstraints (jsonb), createdAt, updatedAt`.
+  Unique index on `(tenantId, riskAssessmentId)`; indexes on `tenantId`,
+  `systemId`, `entityId`, `decisionType`, `decisionStatus`, `priority`,
+  `createdAt`, `riskAssessmentId`.
+- **`decision_options`** - `id, decisionId (FK), tenantId (FK),
+  decisionType, description, pros (text[]), cons (text[]),
+  estimatedImpact, estimatedCost, estimatedBenefit, estimatedRiskReduction,
+  policyCompliant, requiredApprovals (jsonb), rankScore, rank,
+  isRecommended, createdAt`. Replaced wholesale on every fresh evaluation.
+  Indexes on `decisionId`, `tenantId`, `rank`.
+- **`decision_policies`** - `id, tenantId, name, description, policyType,
+  conditions (jsonb), effect, effectParams (jsonb, nullable), enabled,
+  priority, createdAt, updatedAt`. Indexes on `tenantId`, `policyType`,
+  `enabled`, `priority`.
+- **`decision_history`** - `id, decisionId (FK), tenantId (FK),
+  previousStatus, newStatus, previousDecisionType, newDecisionType,
+  previousScore, newScore, changeReason, actor, createdAt`. Append-only
+  audit trail. Indexes on `decisionId`, `tenantId`, `createdAt`.
+- **`decision_feedback`** - `id, decisionId (FK), tenantId (FK),
+  apiKeyId (FK), feedback (`effective`/`ineffective`/
+  `partially_effective`/`needs_review`), comment (nullable), createdAt`.
+  Feeds `historicalEffectiveness`'s average; not consumed synchronously by
+  anything else, the same "no self-reinforcing adjustment" boundary
+  `risk_feedback` documents. Indexes on `decisionId`, `tenantId`.
+- **`decision_simulations`** - `id, tenantId, decisionId (FK, nullable,
+  set null on delete), riskAssessmentId (FK), decisionType,
+  expectedOutcome, estimatedRiskReduction, estimatedOperationalImpact,
+  assumptions (text[]), createdAt`. Indexes on `tenantId`, `decisionId`,
+  `riskAssessmentId`, `createdAt`.
+- **`decision_approvals`** - `id, decisionId (FK), tenantId (FK),
+  apiKeyId (FK, nullable, set null on delete), role, status
+  (`pending`/`approved`/`rejected`), comment (nullable), createdAt,
+  updatedAt`. Indexes on `decisionId`, `tenantId`, `status`.
+
+All FKs cascade on their owning `tenantId`/`decisionId` except
+`decision_simulations.decisionId` and `decision_approvals.apiKeyId`,
+which set `NULL` on delete (a simulation or an already-recorded approval
+should survive its referenced decision/API-key being removed).
+
+Five new enums, all derived from the same const arrays
+`@denarixx/decision-models` exports (never duplicated):
+`decision_status`, `decision_priority`, `decision_policy_effect`,
+`decision_feedback_type`, `decision_approval_status`.

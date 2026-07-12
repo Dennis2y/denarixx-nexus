@@ -156,3 +156,53 @@ correlation group (via `incident-intelligence`) as part of its context,
 and `correlationSize`/`fieldVariance`-across-group-members are two of
 Phase 4's own scoring/rule inputs - correlation informs risk, but risk
 adds no fields back onto a correlation group itself.
+
+## Phase 5 status
+
+Stage 6 (decision recommendation) is now substantially implemented -
+deterministic, policy-driven, ranked, and explainable, with no LLM or
+generative AI involved anywhere (see `architecture.md`'s "Phase 5 status"
+for the full option-generation, policy, ranking, and persistence design).
+This is a much larger slice of stage 6's original scope than Phase 4's
+single `recommendation` string was:
+
+- Every `DecisionAssessment` now carries a genuinely **ranked, multi-option**
+  set (`recommendedAction` + `alternativeActions`, always >= 2 candidates
+  considered), a full `tradeOffAnalysis` across every option, and an
+  accept/reject/complete-style lifecycle (`decisionStatus`:
+  `proposed` -> `pending_approval` -> `approved`/`rejected` -> `executed`,
+  with `decision_history` as its append-only audit trail) - exactly the
+  "ranked set with a lifecycle" shape stage 6 originally described.
+- One deliberate scoping boundary remains: Phase 5's ranking and option
+  generation are still **per-risk-assessment**, not cross-risk. There is
+  no single view that ranks *every* open decision across a tenant's whole
+  system estate against each other (`GET /api/v1/decision` filters and
+  paginates, but does not itself rank across risk assessments) - that
+  kind of portfolio-level prioritization is natural Phase 6+ work, not
+  implemented here.
+- `decision-intelligence` (the original single-package stub) is
+  superseded by the five real packages listed in `architecture.md`'s
+  "Phase 5 status" for actual decision logic; the stub package itself is
+  left untouched (still exports only `PACKAGE_NAME` plus a passing test),
+  exactly the same deliberate-non-removal precedent Phase 4 set for
+  `risk-intelligence`.
+
+Stages 7 (trust scoring) and 8 (explanation generation) are unchanged from
+Phase 4's status - `trust-intelligence` and `explainability` remain
+unimplemented stub packages. Decision Intelligence's own `confidence`
+field (combining the source risk assessment's confidence with each
+candidate's profile-table confidence) is Decision's nearest analogue to
+stage 7, the same relationship Phase 4's own `confidence` field had to
+stage 7 - a property of the decision, not yet a standalone, reusable
+trust-scoring stage. Decision's `reasoningTrace` similarly covers a
+decision-scoped subset of stage 8's eight required questions (what was
+decided, why, which options were considered, which evidence/policies
+mattered) but not the full generic explainability contract.
+
+Stage 9 (incident correlation, Phase 3), stage 5 (risk analysis, Phase 4),
+and stage 6 (decision recommendation, Phase 5) now compose cleanly end to
+end: correlation informs risk scoring, and risk assessments are the sole
+input Decision Intelligence consumes (`decision-engine` depends on
+`risk-engine` for reads, never the reverse) - a decision is never
+generated from raw events or correlation groups directly, only from an
+already-completed, already-scored risk assessment.

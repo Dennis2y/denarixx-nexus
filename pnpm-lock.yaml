@@ -14,6 +14,9 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:packages/decision-engine
       '@denarixx/operational-memory':
         specifier: workspace:*
         version: link:packages/operational-memory
@@ -69,6 +72,15 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:../../packages/decision-engine
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../../packages/decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../../packages/decision-policies
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
@@ -194,6 +206,9 @@ importers:
       '@denarixx/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@denarixx/decision-engine':
+        specifier: workspace:*
+        version: link:../../packages/decision-engine
       '@denarixx/risk-engine':
         specifier: workspace:*
         version: link:../../packages/risk-engine
@@ -207,6 +222,12 @@ importers:
         specifier: ^13.0.0
         version: 13.1.3
     devDependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../../packages/decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../../packages/decision-policies
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../../packages/event-schema
@@ -253,6 +274,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../event-schema
@@ -288,7 +312,120 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
 
+  packages/decision-engine:
+    dependencies:
+      '@denarixx/database':
+        specifier: workspace:*
+        version: link:../database
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/decision-policies':
+        specifier: workspace:*
+        version: link:../decision-policies
+      '@denarixx/decision-ranking':
+        specifier: workspace:*
+        version: link:../decision-ranking
+      '@denarixx/decision-simulator':
+        specifier: workspace:*
+        version: link:../decision-simulator
+      '@denarixx/risk-engine':
+        specifier: workspace:*
+        version: link:../risk-engine
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@denarixx/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/react@18.3.31)(postgres@3.4.9)(react@18.3.1)
+    devDependencies:
+      '@denarixx/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      '@denarixx/operational-memory':
+        specifier: workspace:*
+        version: link:../operational-memory
+      '@electric-sql/pglite':
+        specifier: ^0.2.16
+        version: 0.2.17
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
   packages/decision-intelligence:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/decision-models:
+    dependencies:
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/decision-policies:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/decision-ranking:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/decision-simulator:
+    dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
+      '@denarixx/decision-ranking':
+        specifier: workspace:*
+        version: link:../decision-ranking
+      '@denarixx/risk-models':
+        specifier: workspace:*
+        version: link:../risk-models
+      '@denarixx/risk-scoring':
+        specifier: workspace:*
+        version: link:../risk-scoring
     devDependencies:
       typescript:
         specifier: ^5.7.2

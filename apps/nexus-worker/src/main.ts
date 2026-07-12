@@ -2,7 +2,9 @@ import pino from "pino";
 import { loadEnv } from "@denarixx/config";
 import { createDatabaseClient } from "@denarixx/database";
 import { createRiskEngine } from "@denarixx/risk-engine";
+import { createDecisionEngine } from "@denarixx/decision-engine";
 import { runRiskEvaluationCycle } from "./riskPolling/cycle.js";
+import { runDecisionEvaluationCycle } from "./decisionPolling/cycle.js";
 
 /**
  * nexus-worker is the home for background/async processing that should not
@@ -20,6 +22,14 @@ import { runRiskEvaluationCycle } from "./riskPolling/cycle.js";
  *
  * Incident re-correlation sweeps / anomaly checks remain future worker
  * scope - not part of Phase 4.
+ *
+ * Phase 5 scope: automatic Decision Intelligence generation, the same
+ * shape as the Phase 4 risk-evaluation loop above but polling
+ * `risk_assessments.decisionEvaluatedAt IS NULL` instead - see
+ * decisionPolling/cycle.ts for the one documented staleness caveat (a
+ * risk assessment's *first* evaluation is always picked up; a
+ * subsequent re-evaluation of an already-decided risk assessment is
+ * not automatically re-queued in Phase 5).
  */
 async function main() {
   const env = loadEnv();
@@ -34,31 +44,53 @@ async function main() {
 
   const { db, queryClient } = createDatabaseClient(env.DATABASE_URL);
   const riskEngine = createRiskEngine(db);
+  const decisionEngine = createDecisionEngine(db);
 
   logger.info(
-    { intervalMs: env.NEXUS_WORKER_POLL_INTERVAL_MS, batchSize: env.NEXUS_WORKER_RISK_BATCH_SIZE },
+    {
+      intervalMs: env.NEXUS_WORKER_POLL_INTERVAL_MS,
+      riskBatchSize: env.NEXUS_WORKER_RISK_BATCH_SIZE,
+      decisionBatchSize: env.NEXUS_WORKER_DECISION_BATCH_SIZE
+    },
     "nexus-worker started"
   );
 
-  let cycleInFlight = false;
+  // Two independent in-flight guards - a slow decision cycle (which reads
+  // risk assessments risk-evaluation itself just produced) must not be
+  // blocked waiting on a slow risk cycle, and vice versa; they poll
+  // different queues and share nothing but the same timer tick.
+  let riskCycleInFlight = false;
+  let decisionCycleInFlight = false;
 
   const tick = () => {
     // Guards against a slow cycle overlapping with the next timer fire -
     // the poll interval is a "how often to check", not a promise that the
     // previous cycle has finished by then.
-    if (cycleInFlight) {
+    if (riskCycleInFlight) {
       logger.debug("skipping tick - previous risk evaluation cycle still in flight");
-      return;
+    } else {
+      riskCycleInFlight = true;
+      runRiskEvaluationCycle(db, riskEngine, logger, env.NEXUS_WORKER_RISK_BATCH_SIZE)
+        .catch((err) => {
+          logger.error({ err }, "risk evaluation cycle failed unexpectedly");
+        })
+        .finally(() => {
+          riskCycleInFlight = false;
+        });
     }
 
-    cycleInFlight = true;
-    runRiskEvaluationCycle(db, riskEngine, logger, env.NEXUS_WORKER_RISK_BATCH_SIZE)
-      .catch((err) => {
-        logger.error({ err }, "risk evaluation cycle failed unexpectedly");
-      })
-      .finally(() => {
-        cycleInFlight = false;
-      });
+    if (decisionCycleInFlight) {
+      logger.debug("skipping tick - previous decision evaluation cycle still in flight");
+    } else {
+      decisionCycleInFlight = true;
+      runDecisionEvaluationCycle(db, decisionEngine, logger, env.NEXUS_WORKER_DECISION_BATCH_SIZE)
+        .catch((err) => {
+          logger.error({ err }, "decision evaluation cycle failed unexpectedly");
+        })
+        .finally(() => {
+          decisionCycleInFlight = false;
+        });
+    }
   };
 
   const interval = setInterval(tick, env.NEXUS_WORKER_POLL_INTERVAL_MS);

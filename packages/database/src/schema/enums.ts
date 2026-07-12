@@ -1,6 +1,13 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 import { NEXUS_SEVERITIES, NEXUS_EVIDENCE_TYPES } from "@denarixx/event-schema";
 import { RISK_LEVELS, RISK_STATUSES, RISK_FEEDBACK_TYPES } from "@denarixx/risk-models";
+import {
+  DECISION_STATUSES,
+  DECISION_PRIORITIES,
+  DECISION_POLICY_EFFECTS,
+  DECISION_FEEDBACK_TYPES,
+  APPROVAL_STATUSES
+} from "@denarixx/decision-models";
 
 /**
  * DB enums are derived from the same const arrays the Zod schema uses
@@ -19,3 +26,16 @@ export const riskEvidenceKindEnum = pgEnum("risk_evidence_kind", [
   "sensorValue",
   "previousIncident"
 ]);
+
+/**
+ * Decision Intelligence Engine enums - derived from the same const arrays
+ * @denarixx/decision-models exports, following the identical
+ * never-drift-apart convention risk_level/risk_status/etc. already use
+ * above.
+ */
+export const decisionStatusEnum = pgEnum("decision_status", DECISION_STATUSES);
+export const decisionPriorityEnum = pgEnum("decision_priority", DECISION_PRIORITIES);
+export const decisionPolicyEffectEnum = pgEnum("decision_policy_effect", DECISION_POLICY_EFFECTS);
+export const decisionFeedbackTypeEnum = pgEnum("decision_feedback_type", DECISION_FEEDBACK_TYPES);
+export const decisionApprovalStatusEnum = pgEnum("decision_approval_status", APPROVAL_STATUSES);
+

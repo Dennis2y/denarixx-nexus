@@ -6,6 +6,7 @@ import type pino from "pino";
 import type { OperationalMemory } from "@denarixx/operational-memory";
 import type { IncidentIntelligence } from "@denarixx/incident-intelligence";
 import type { RiskEngine } from "@denarixx/risk-engine";
+import type { DecisionEngine } from "@denarixx/decision-engine";
 import { requestContextPlugin } from "./plugins/request-context.js";
 import { errorHandlerPlugin } from "./plugins/error-handler.js";
 import { authPlugin } from "./plugins/auth.js";
@@ -13,6 +14,7 @@ import { healthRoutes } from "./routes/health.js";
 import { eventRoutes } from "./routes/events.js";
 import { correlationRoutes } from "./routes/correlation.js";
 import { riskRoutes } from "./routes/risk.js";
+import { decisionRoutes } from "./routes/decision.js";
 import { replayRoutes } from "./routes/replay.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { streamRoutes } from "./routes/stream.js";
@@ -24,6 +26,7 @@ declare module "fastify" {
   interface FastifyInstance {
     incidentIntelligence: IncidentIntelligence;
     riskEngine: RiskEngine;
+    decisionEngine: DecisionEngine;
     broadcaster: EventBroadcaster;
     streamProcessor: StreamProcessor;
     metrics: MetricsCollector;
@@ -34,6 +37,7 @@ export interface BuildAppDeps {
   memory: OperationalMemory;
   incidentIntelligence: IncidentIntelligence;
   riskEngine: RiskEngine;
+  decisionEngine: DecisionEngine;
   /** Cheap connectivity probe used by /ready - injected so tests can fake it. */
   checkDatabase: () => Promise<boolean>;
   /** Overridable so SSE/WS heartbeat tests don't have to wait 15 real seconds. */
@@ -62,6 +66,7 @@ export async function buildApp(env: NexusEnv, logger: pino.Logger, deps: BuildAp
   app.decorate("memory", deps.memory);
   app.decorate("incidentIntelligence", deps.incidentIntelligence);
   app.decorate("riskEngine", deps.riskEngine);
+  app.decorate("decisionEngine", deps.decisionEngine);
   app.decorate("checkDatabase", deps.checkDatabase);
 
   const broadcaster = createEventBroadcaster();
@@ -94,6 +99,7 @@ export async function buildApp(env: NexusEnv, logger: pino.Logger, deps: BuildAp
   await app.register(eventRoutes);
   await app.register(correlationRoutes);
   await app.register(riskRoutes);
+  await app.register(decisionRoutes);
   await app.register(replayRoutes);
   await app.register(metricsRoutes);
   await app.register(streamRoutes, { heartbeatIntervalMs: deps.streamHeartbeatIntervalMs });

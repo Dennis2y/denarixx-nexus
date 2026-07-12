@@ -1,0 +1,2 @@
+ALTER TABLE "risk_assessments" ADD COLUMN "decision_evaluated_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "risk_assessments_decision_evaluated_at_idx" ON "risk_assessments" USING btree ("decision_evaluated_at");

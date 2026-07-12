@@ -20,7 +20,8 @@
     "db:seed": "tsx --conditions=development --env-file=.env scripts/seed.ts",
     "demo": "tsx --conditions=development scripts/demo.ts",
     "clean": "pnpm --recursive exec rm -rf dist node_modules/.cache",
-    "risk:replay": "tsx --conditions=development --env-file=.env scripts/replay-risk.ts"
+    "risk:replay": "tsx --conditions=development --env-file=.env scripts/replay-risk.ts",
+    "decision:replay": "tsx --conditions=development --env-file=.env scripts/replay-decision.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -41,6 +42,7 @@
     "@denarixx/config": "workspace:*",
     "drizzle-orm": "^0.38.3",
     "@denarixx/risk-engine": "workspace:*",
-    "@denarixx/shared-types": "workspace:*"
+    "@denarixx/shared-types": "workspace:*",
+    "@denarixx/decision-engine": "workspace:*"
   }
 }

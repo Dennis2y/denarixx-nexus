@@ -377,11 +377,152 @@ before/after score, level, and status).
   today (see `architecture.md`'s Phase 4 database schema section) - there
   is no `PATCH /api/v1/systems/:systemId` yet.
 
+## Implemented in Phase 5 (Decision Intelligence)
+
+Everything below shares the same envelope/pagination/auth conventions as
+Phases 2-4. All routes require `Authorization: Bearer <api-key>`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/decision/evaluate` | Generates (or refreshes) a decision for one risk assessment: candidate generation, policy evaluation, ranking, trade-off analysis, persistence. |
+| `POST` | `/api/v1/decision/evaluate/batch` | Same, for up to 100 risk assessment ids in one call. |
+| `POST` | `/api/v1/decision/simulate` | Deterministic what-if simulation: given a `riskAssessmentId` and a `decisionType`, projects the outcome without persisting a decision. |
+| `GET` | `/api/v1/decision` | Lists this tenant's decisions. Filters: `decisionStatus`, `decisionType`, `priority`, `systemId`, `entityId`, `riskAssessmentId`. Paginated (`page`, `pageSize`). |
+| `GET` | `/api/v1/decision/:decisionId` | Retrieves one decision in full (all `DecisionAssessment` fields). |
+| `GET` | `/api/v1/decision/:decisionId/history` | The decision's full, append-only status/type/score history. |
+| `GET` | `/api/v1/decision/:decisionId/options` | Every candidate option considered (>= 2, per the spec's "never only one option" rule), ranked. |
+| `GET` | `/api/v1/decision/:decisionId/approvals` | The decision's required-approval slots and their current status. |
+| `POST` | `/api/v1/decision/:decisionId/approvals/:approvalId/resolve` | Approve or reject one required-approval slot. `409 CONFLICT` if already resolved. |
+| `POST` | `/api/v1/decision/:decisionId/feedback` | Records operator feedback (`effective`/`ineffective`/`partially_effective`/`needs_review`) on a decision's outcome. |
+
+The last four routes (approvals list/resolve, feedback) are beyond the 6
+routes the Phase 5 spec's own API section explicitly lists (evaluate,
+simulate, list, get-by-id, history, options) - without them, the spec's
+own Human Approval Workflow and decision-history feedback-loop
+requirements would have no way to be exercised end to end over HTTP. See
+`architecture.md`'s "Phase 5 status" for the full design and
+`decision.ts`'s own doc comment for this rationale in the code itself.
+
+Decision evaluation is **not** triggered automatically by
+`POST /api/v1/risk/evaluate` - it happens either via `nexus-worker`'s
+background poll loop (the normal, automatic path for newly-produced risk
+assessments), via the on-demand routes above, or via
+`scripts/replay-decision.ts` for historical backfill after a policy
+change. See `architecture.md`'s "Phase 5 status" for why, and its
+sequence diagrams for exactly how each path reaches the same
+`decision-engine` code.
+
+### `POST /api/v1/decision/evaluate`
+
+```bash
+curl -X POST http://localhost:4000/api/v1/decision/evaluate \
+  -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "riskAssessmentId": "3fa85f64-5717-4562-b3fc-2c963f66afa6" }'
+```
+
+Response is `ApiSuccess<DecisionAssessment>`:
+
+```json
+{
+  "decisionId": "...",
+  "tenantId": "...",
+  "systemId": "reactor-control",
+  "entityId": null,
+  "riskAssessmentId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "decisionType": "Restart",
+  "decisionStatus": "proposed",
+  "decisionScore": 78,
+  "confidence": 0.68,
+  "priority": "HIGH",
+  "recommendedAction": { "decisionType": "Restart", "rank": 1, "isRecommended": true, "...": "..." },
+  "alternativeActions": [ "..." ],
+  "reasoningTrace": [ "..." ],
+  "supportingEvidence": [ "..." ],
+  "tradeOffAnalysis": [ "..." ],
+  "estimatedImpact": "Restart: approximately 60% estimated risk reduction, with an estimated 5 minute(s) of downtime.",
+  "estimatedCost": 0.25,
+  "estimatedBenefit": 0.7,
+  "estimatedRiskReduction": 0.6,
+  "requiredApprovals": [],
+  "rollbackStrategy": "If the restart does not resolve the issue, restore the service from its last known-good state and re-open the decision.",
+  "executionConstraints": { "requiresMaintenanceWindow": false, "prerequisiteActions": [], "estimatedDurationMinutes": 5, "notes": "" },
+  "createdAt": "2026-07-12T09:00:00.000Z",
+  "updatedAt": "2026-07-12T09:00:00.000Z"
+}
+```
+
+A `riskAssessmentId` that doesn't exist (or belongs to another tenant)
+returns `404 NOT_FOUND` - unlike risk's own `/evaluate` (where "nothing
+matched" and "nothing to evaluate" are the same 200-with-empty-array
+outcome), a decision always requires a real risk assessment to consume,
+so a missing one is a genuine not-found condition.
+
+### `POST /api/v1/decision/simulate`
+
+```bash
+curl -X POST http://localhost:4000/api/v1/decision/simulate \
+  -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "riskAssessmentId": "3fa85f64-5717-4562-b3fc-2c963f66afa6", "decisionType": "Shutdown" }'
+```
+
+Response is `ApiSuccess<DecisionSimulationResult>` - a persisted,
+deterministic what-if projection (`expectedOutcome`,
+`estimatedRiskReduction`, `estimatedOperationalImpact`, `assumptions[]`),
+never a live decision. Optionally pass `decisionId` to associate the
+simulation with an already-existing decision (e.g. "what if we had picked
+the alternative instead").
+
+### `GET /api/v1/decision/:decisionId/approvals` and `.../resolve`
+
+```bash
+curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  http://localhost:4000/api/v1/decision/$DECISION_ID/approvals
+
+curl -X POST http://localhost:4000/api/v1/decision/$DECISION_ID/approvals/$APPROVAL_ID/resolve \
+  -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "status": "approved", "comment": "Confirmed with on-call operator" }'
+```
+
+Any single rejection immediately rejects the whole decision; the decision
+only moves to `approved` once every required approval slot has been
+approved (see `architecture.md`). Resolving an already-resolved approval
+returns `409 CONFLICT`.
+
+## Known limitations (Phase 5)
+
+- `risk_assessments.decisionEvaluatedAt` is only cleared to `NULL` (and
+  therefore re-queued by `nexus-worker`) on a risk assessment's *first*
+  evaluation - a later re-evaluation of an already-decided risk assessment
+  (new correlated evidence, a status change, etc.) is not automatically
+  re-queued for a fresh decision in Phase 5. `POST /api/v1/decision/evaluate`
+  and `scripts/replay-decision.ts` both still work correctly on demand for
+  this case; only the fully-automatic path has this gap.
+- No dedicated `maintenance_windows` table or endpoint exists (the Phase 5
+  spec's own table list omits one) - `decision-policies`' maintenance-
+  window condition is fully implemented and tested, but `decision-engine`
+  always evaluates it against an empty window list today. See
+  `architecture.md`'s "Deviations" section.
+- Decision policy CRUD (`decision-engine`'s `listAllPolicies`/
+  `createPolicy`/`seedDefaultPolicies`) has full package-level support but
+  no HTTP routes yet - managing `decision_policies` over the API, the same
+  gap Phase 4 documented for `risk_rules`, remains code/script-level only.
+- `decision_options` is replaced wholesale on every fresh evaluation
+  (reflects only the latest evaluation, not a full options history) -
+  `decision_history` is the append-only audit trail for status/type/score
+  changes over time, but a prior evaluation's *full* candidate set is not
+  separately preserved once superseded.
+- The background worker's two polling loops (risk, decision) share the
+  same single-instance limitation Phase 3/4 already documented - see
+  "Known limitations (Phase 4)" above.
+
 ## Planned for later phases
 
-Decisions (`/api/v1/recommendations`, including accept/reject/complete
-actions), Trust (`/api/v1/trust/:subjectType/:subjectId`), Incidents
-(`/api/v1/incidents`), and Systems (`/api/v1/systems`) endpoints follow the
-same envelope, pagination, and auth pattern. They will be documented here
-as they're implemented, with an OpenAPI document generated from the
+Explainability (`/api/v1/explain/:subjectType/:subjectId`), Trust
+(`/api/v1/trust/:subjectType/:subjectId`), Incidents
+(`/api/v1/incidents`), and Systems (`/api/v1/systems`) endpoints follow
+the same envelope, pagination, and auth pattern. They will be documented
+here as they're implemented, with an OpenAPI document generated from the
 Fastify schemas rather than hand maintained separately.

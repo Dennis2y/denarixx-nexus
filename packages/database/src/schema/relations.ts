@@ -12,6 +12,13 @@ import { riskEvidence } from "./riskEvidence.js";
 import { riskHistory } from "./riskHistory.js";
 import { riskAnnotations } from "./riskAnnotations.js";
 import { riskFeedback } from "./riskFeedback.js";
+import { decisionAssessments } from "./decisionAssessments.js";
+import { decisionOptions } from "./decisionOptions.js";
+import { decisionPolicies } from "./decisionPolicies.js";
+import { decisionHistory } from "./decisionHistory.js";
+import { decisionFeedback } from "./decisionFeedback.js";
+import { decisionSimulations } from "./decisionSimulations.js";
+import { decisionApprovals } from "./decisionApprovals.js";
 
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   systems: many(systems),
@@ -19,7 +26,9 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   events: many(events),
   correlationGroups: many(correlationGroups),
   riskRules: many(riskRules),
-  riskAssessments: many(riskAssessments)
+  riskAssessments: many(riskAssessments),
+  decisionAssessments: many(decisionAssessments),
+  decisionPolicies: many(decisionPolicies)
 }));
 
 export const systemsRelations = relations(systems, ({ one, many }) => ({
@@ -64,7 +73,9 @@ export const riskAssessmentsRelations = relations(riskAssessments, ({ one, many 
   evidence: many(riskEvidence),
   history: many(riskHistory),
   annotations: many(riskAnnotations),
-  feedback: many(riskFeedback)
+  feedback: many(riskFeedback),
+  decisions: many(decisionAssessments),
+  simulations: many(decisionSimulations)
 }));
 
 export const riskEvidenceRelations = relations(riskEvidence, ({ one }) => ({
@@ -84,3 +95,50 @@ export const riskFeedbackRelations = relations(riskFeedback, ({ one }) => ({
   risk: one(riskAssessments, { fields: [riskFeedback.riskId], references: [riskAssessments.id] }),
   apiKey: one(apiKeys, { fields: [riskFeedback.apiKeyId], references: [apiKeys.id] })
 }));
+
+export const decisionAssessmentsRelations = relations(decisionAssessments, ({ one, many }) => ({
+  tenant: one(tenants, { fields: [decisionAssessments.tenantId], references: [tenants.id] }),
+  riskAssessment: one(riskAssessments, {
+    fields: [decisionAssessments.riskAssessmentId],
+    references: [riskAssessments.id]
+  }),
+  options: many(decisionOptions),
+  history: many(decisionHistory),
+  feedback: many(decisionFeedback),
+  simulations: many(decisionSimulations),
+  approvals: many(decisionApprovals)
+}));
+
+export const decisionOptionsRelations = relations(decisionOptions, ({ one }) => ({
+  decision: one(decisionAssessments, { fields: [decisionOptions.decisionId], references: [decisionAssessments.id] }),
+  tenant: one(tenants, { fields: [decisionOptions.tenantId], references: [tenants.id] })
+}));
+
+export const decisionPoliciesRelations = relations(decisionPolicies, ({ one }) => ({
+  tenant: one(tenants, { fields: [decisionPolicies.tenantId], references: [tenants.id] })
+}));
+
+export const decisionHistoryRelations = relations(decisionHistory, ({ one }) => ({
+  decision: one(decisionAssessments, { fields: [decisionHistory.decisionId], references: [decisionAssessments.id] })
+}));
+
+export const decisionFeedbackRelations = relations(decisionFeedback, ({ one }) => ({
+  decision: one(decisionAssessments, { fields: [decisionFeedback.decisionId], references: [decisionAssessments.id] }),
+  apiKey: one(apiKeys, { fields: [decisionFeedback.apiKeyId], references: [apiKeys.id] })
+}));
+
+export const decisionSimulationsRelations = relations(decisionSimulations, ({ one }) => ({
+  tenant: one(tenants, { fields: [decisionSimulations.tenantId], references: [tenants.id] }),
+  decision: one(decisionAssessments, { fields: [decisionSimulations.decisionId], references: [decisionAssessments.id] }),
+  riskAssessment: one(riskAssessments, {
+    fields: [decisionSimulations.riskAssessmentId],
+    references: [riskAssessments.id]
+  })
+}));
+
+export const decisionApprovalsRelations = relations(decisionApprovals, ({ one }) => ({
+  decision: one(decisionAssessments, { fields: [decisionApprovals.decisionId], references: [decisionAssessments.id] }),
+  tenant: one(tenants, { fields: [decisionApprovals.tenantId], references: [tenants.id] }),
+  apiKey: one(apiKeys, { fields: [decisionApprovals.apiKeyId], references: [apiKeys.id] })
+}));
+

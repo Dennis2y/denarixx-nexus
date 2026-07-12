@@ -25,7 +25,7 @@ production use.**
 See `docs/roadmap.md` for the full phase plan and future integration paths
 (Aura & Terra, AERIS, Vision AI, Africa AI, and future industry editions).
 
-## Status: Phase 4 (Risk Intelligence Engine)
+## Status: Phase 5 (Decision Intelligence Engine)
 
 **Phase 1 (Foundation):** pnpm workspace with every package/app/edition/
 integration boundary from the required structure; shared environment
@@ -110,9 +110,62 @@ fields cover a risk-scoped slice of what those three packages will
 eventually generalize; see `docs/intelligence-pipeline.md`'s Phase 4
 status for the precise boundary.
 
-Not yet implemented: decision recommendation and trust scoring as their
-own generalized pipeline stages, the Software Operations demo scenarios,
-and real console data wiring. See `docs/roadmap.md`.
+**Phase 5 (Decision Intelligence Engine), on `feature/phase-5-decision-intelligence`:**
+
+- Five new packages implement the second intelligence layer -
+  deterministic, policy-driven, and fully explainable, with **no LLM and
+  no generative AI anywhere in the stack**:
+  - `@denarixx/decision-models` - Zod types/schemas for
+    `DecisionAssessment`, `DecisionOption`, the `PolicyConditionNode`
+    policy DSL, ranking weights, trade-off analysis, execution
+    constraints, and simulation results.
+  - `@denarixx/decision-policies` - a generic interpreter for stored
+    AND/OR/NOT policy condition trees (no policy's specific thresholds
+    live in code, only this interpreter does), folding
+    allow/block/require_approval/adjust_priority effects into one
+    outcome per candidate.
+  - `@denarixx/decision-ranking` - a deterministic, weighted 0-100
+    scoring formula across the spec's exact 10 ranking factors, backed
+    by a fixed per-decision-type effectiveness/cost table for all 14
+    built-in decision types.
+  - `@denarixx/decision-simulator` - deterministic what-if projections
+    reusing the same effectiveness table as ranking, so a simulation and
+    a real ranked option always agree with each other.
+  - `@denarixx/decision-engine` - orchestrates candidate generation,
+    policy evaluation, ranking, trade-off analysis, and transactional
+    persistence against 7 new database tables; exposes on-demand
+    evaluation, reads, human-approval resolution, feedback recording,
+    policy CRUD, and safe historical replay.
+- `nexus-api` gained `POST /api/v1/decision/evaluate[/batch]`,
+  `POST /api/v1/decision/simulate`, `GET /api/v1/decision`,
+  `GET /api/v1/decision/:decisionId[/history|/options|/approvals]`,
+  `POST /api/v1/decision/:decisionId/approvals/:approvalId/resolve`, and
+  `POST /api/v1/decision/:decisionId/feedback`.
+- `nexus-worker` now also runs an automatic background decision-evaluation
+  loop over every risk assessment not yet decided
+  (`risk_assessments.decisionEvaluatedAt IS NULL`), on its own in-flight
+  guard alongside the existing risk-evaluation loop.
+  `scripts/replay-decision.ts` re-runs decision evaluation over
+  already-existing historical risk assessments (e.g. after a policy
+  change).
+- A decision that is already `approved` or `executed` is never silently
+  overwritten by re-evaluation - the one deliberate persistence
+  divergence from Phase 4's simpler always-update-in-place rule, since a
+  decision (unlike a risk assessment) can be human-approved.
+- See `docs/api.md`, `docs/architecture.md`, and
+  `docs/intelligence-pipeline.md` for the full design, and `docs/roadmap.md`
+  for what's still ahead.
+
+Packages that own later-phase logic (`trust-intelligence`,
+`explainability`) still only export a `PACKAGE_NAME` constant plus a
+passing test - deliberately, per the phased approach.
+`decision-intelligence`'s own stub package is likewise left untouched;
+Phase 5's real decision logic lives in the five packages listed above,
+the same precedent Phase 4 set for `risk-intelligence`.
+
+Not yet implemented: trust scoring as its own generalized pipeline stage,
+the Software Operations demo scenarios, and real console data wiring. See
+`docs/roadmap.md`.
 
 ## Architecture
 
@@ -158,6 +211,7 @@ pnpm db:generate   # generate Drizzle migrations from the schema
 pnpm db:migrate    # apply migrations to DATABASE_URL
 pnpm db:seed       # idempotently seed a dev tenant + API key (see below)
 pnpm risk:replay   # replay historical risk evaluation for one tenant (see below)
+pnpm decision:replay # replay historical decision evaluation for one tenant (see below)
 pnpm demo          # run the Software Operations demo scenarios (Phase 6+)
 ```
 
@@ -178,6 +232,13 @@ events for one tenant, oldest first. Safe to run repeatedly - re-evaluating
 an event that already produced an assessment updates it in place rather
 than duplicating it (see `docs/api.md`'s Phase 4 section).
 
+`pnpm decision:replay -- --tenant=<slug> [--systemId=<id>] [--from=<ISO>] [--to=<ISO>]`
+re-runs Decision Intelligence's deterministic evaluation over
+already-existing risk assessments for one tenant, oldest first - useful
+after editing decision policies or ranking weights. Also safe to run
+repeatedly, and never overwrites an already-`approved`/`executed` decision
+(see `docs/api.md`'s Phase 5 section).
+
 ## Demo workflow (once Phase 6 lands)
 
 `pnpm demo` will drive all five Software Operations scenarios through the
@@ -187,11 +248,15 @@ the same code path real integrations use, not hardcoded fixture data.
 
 ## Limitations
 
-- Deterministic, rule-based risk analysis only (implemented in Phase 4) -
-  no machine-learning model exists in this version, and none is claimed.
-  Decision recommendation and trust scoring as their own generalized
-  pipeline stages (beyond the risk-scoped recommendation/confidence
-  already on every `RiskAssessment`) are not yet implemented.
+- Deterministic, rule-based risk analysis (Phase 4) and deterministic,
+  policy-driven decision generation (Phase 5) only - no machine-learning
+  model exists anywhere in this version, and none is claimed. Trust
+  scoring as its own generalized pipeline stage (beyond the confidence
+  fields already on every `RiskAssessment` and `DecisionAssessment`) is
+  not yet implemented.
+- Decision generation is per-risk-assessment, not yet a cross-risk,
+  portfolio-level prioritization view - see `docs/intelligence-pipeline.md`'s
+  "Phase 5 status".
 - Development API-key auth only - real authentication (OAuth/OIDC, per-key
   scoping, rotation) is a future phase; the mechanism is abstracted so it
   can be swapped without touching route handlers.

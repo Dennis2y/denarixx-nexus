@@ -25,7 +25,10 @@
     "@fastify/websocket": "^11.0.2",
     "@denarixx/incident-intelligence": "workspace:*",
     "@denarixx/risk-engine": "workspace:*",
-    "@denarixx/risk-models": "workspace:*"
+    "@denarixx/risk-models": "workspace:*",
+    "@denarixx/decision-engine": "workspace:*",
+    "@denarixx/decision-models": "workspace:*",
+    "@denarixx/decision-policies": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
