@@ -30,7 +30,8 @@
     "@denarixx/event-schema": "workspace:*",
     "@denarixx/risk-models": "workspace:*",
     "@denarixx/decision-models": "workspace:*",
-    "@denarixx/explanation-models": "workspace:*"
+    "@denarixx/explanation-models": "workspace:*",
+    "@denarixx/trust-models": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

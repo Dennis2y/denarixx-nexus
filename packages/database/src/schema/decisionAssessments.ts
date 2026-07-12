@@ -53,6 +53,8 @@ export const decisionAssessments = pgTable(
     executionConstraints: jsonb("execution_constraints").notNull(),
     /** Phase 6: set once @denarixx/explainability-engine has produced/refreshed an explanation for this assessment - the background worker's queue signal, exactly mirroring risk_assessments.decisionEvaluatedAt's role for Phase 5. */
     explainedAt: timestamp("explained_at", { withTimezone: true }),
+    /** Phase 7: set once @denarixx/trust-engine has produced/refreshed a trust assessment for this assessment - the background worker's queue signal, exactly mirroring explainedAt's role for Phase 6. */
+    trustedAt: timestamp("trusted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
@@ -66,6 +68,7 @@ export const decisionAssessments = pgTable(
     index("decision_assessments_priority_idx").on(table.priority),
     index("decision_assessments_created_at_idx").on(table.createdAt),
     index("decision_assessments_risk_assessment_id_idx").on(table.riskAssessmentId),
-    index("decision_assessments_explained_at_idx").on(table.explainedAt)
+    index("decision_assessments_explained_at_idx").on(table.explainedAt),
+    index("decision_assessments_trusted_at_idx").on(table.trustedAt)
   ]
 );

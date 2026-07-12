@@ -14,7 +14,10 @@ import {
   ruleMatches,
   policyMatches,
   decisionTraces,
-  riskTraces
+  riskTraces,
+  trustAssessments,
+  trustFactors,
+  trustConflicts
 } from "../schema/index.js";
 import { eq } from "drizzle-orm";
 
@@ -559,5 +562,159 @@ describe("database schema (against PGlite, running the real migrations)", () => 
     expect(storedPolicyMatches).toHaveLength(1);
     expect(storedDecisionTraces).toHaveLength(1);
     expect(storedRiskTraces).toHaveLength(1);
+  });
+
+  it("applies the Phase 7 trust tables' migrations and allows a full trust assessment -> factor -> conflict write, and sets trustedAt on the risk assessment", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    const [tenant] = await db.insert(tenants).values({ name: "Acme Ops", slug: "acme-ops-trust" }).returning();
+    const [system] = await db
+      .insert(systems)
+      .values({ tenantId: tenant!.id, systemKey: "reactor-control", edition: "software-operations" })
+      .returning();
+
+    const [risk] = await db
+      .insert(riskAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskType: "test-risk",
+        category: "Operational",
+        riskLevel: "HIGH",
+        riskScore: 70,
+        confidence: 0.8,
+        summary: "test risk summary",
+        recommendation: "test risk recommendation",
+        reasoningTrace: []
+      })
+      .returning();
+    expect(risk?.id).toBeTruthy();
+    expect(risk?.trustedAt).toBeNull();
+
+    const [trustAssessment] = await db
+      .insert(trustAssessments)
+      .values({
+        tenantId: tenant!.id,
+        subjectType: "risk_assessment",
+        subjectId: risk!.id,
+        riskAssessmentId: risk!.id,
+        systemId: system!.systemKey,
+        trustScore: 0.72,
+        trustLevel: "HIGH",
+        evidenceQuantity: 3,
+        evidenceQualityScore: 0.8,
+        sourceReliabilityScore: 0.85,
+        agreementScore: 0.9,
+        freshnessScore: 0.7,
+        conflictPenalty: 0.1,
+        summary: "Trust summary",
+        generatorVersion: "1.0.0"
+      })
+      .returning();
+    expect(trustAssessment?.id).toBeTruthy();
+
+    const [factor] = await db
+      .insert(trustFactors)
+      .values({
+        trustAssessmentId: trustAssessment!.id,
+        tenantId: tenant!.id,
+        dimension: "evidence_quantity",
+        rawValue: 3,
+        normalized: 0.6,
+        weight: 0.2,
+        contribution: 0.12,
+        rationale: "3 evidence links observed"
+      })
+      .returning();
+    expect(factor?.id).toBeTruthy();
+
+    await db.insert(trustConflicts).values({
+      trustAssessmentId: trustAssessment!.id,
+      tenantId: tenant!.id,
+      type: "missing_evidence",
+      severity: "moderate",
+      description: "No correlation group evidence despite a correlated risk",
+      sourceIds: [`risk_assessment:${risk!.id}`]
+    });
+
+    await db.update(riskAssessments).set({ trustedAt: new Date() }).where(eq(riskAssessments.id, risk!.id));
+    const [updatedRisk] = await db.select().from(riskAssessments).where(eq(riskAssessments.id, risk!.id));
+    expect(updatedRisk?.trustedAt).not.toBeNull();
+
+    const storedFactors = await db.select().from(trustFactors).where(eq(trustFactors.trustAssessmentId, trustAssessment!.id));
+    const storedConflicts = await db
+      .select()
+      .from(trustConflicts)
+      .where(eq(trustConflicts.trustAssessmentId, trustAssessment!.id));
+
+    expect(storedFactors).toHaveLength(1);
+    expect(storedConflicts).toHaveLength(1);
+    expect(storedConflicts[0]?.type).toBe("missing_evidence");
+  });
+
+  it("enforces the (tenantId, subjectType, subjectId) uniqueness constraint on trust_assessments", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    const [tenant] = await db.insert(tenants).values({ name: "T", slug: "t-trust-uniq" }).returning();
+    const [system] = await db
+      .insert(systems)
+      .values({ tenantId: tenant!.id, systemKey: "sys-1", edition: "software-operations" })
+      .returning();
+    const [risk] = await db
+      .insert(riskAssessments)
+      .values({
+        tenantId: tenant!.id,
+        systemId: system!.systemKey,
+        riskType: "test-risk",
+        category: "Operational",
+        riskLevel: "MEDIUM",
+        riskScore: 50,
+        confidence: 0.6,
+        summary: "s",
+        recommendation: "r",
+        reasoningTrace: []
+      })
+      .returning();
+
+    const trustRow = {
+      tenantId: tenant!.id,
+      subjectType: "risk_assessment" as const,
+      subjectId: risk!.id,
+      riskAssessmentId: risk!.id,
+      systemId: system!.systemKey,
+      trustScore: 0.5,
+      trustLevel: "MODERATE" as const,
+      evidenceQuantity: 1,
+      evidenceQualityScore: 0.5,
+      sourceReliabilityScore: 0.5,
+      agreementScore: 0.5,
+      freshnessScore: 0.5,
+      conflictPenalty: 0,
+      summary: "s",
+      generatorVersion: "1.0.0"
+    };
+
+    await db.insert(trustAssessments).values(trustRow);
+    await expect(db.insert(trustAssessments).values(trustRow)).rejects.toThrow();
+  });
+
+  it("rejects a trust_factors row referencing a non-existent trust assessment (FK integrity)", async () => {
+    const { db, close } = await createTestDatabase();
+    cleanup = close;
+
+    await expect(
+      db.insert(trustFactors).values({
+        trustAssessmentId: "00000000-0000-0000-0000-000000000000",
+        tenantId: "00000000-0000-0000-0000-000000000000",
+        dimension: "agreement",
+        rawValue: 1,
+        normalized: 1,
+        weight: 0.25,
+        contribution: 0.25,
+        rationale: "orphan factor"
+      })
+    ).rejects.toThrow();
   });
 });

@@ -27,6 +27,9 @@ export { ruleMatches } from "./ruleMatches.js";
 export { policyMatches } from "./policyMatches.js";
 export { decisionTraces } from "./decisionTraces.js";
 export { riskTraces } from "./riskTraces.js";
+export { trustAssessments } from "./trustAssessments.js";
+export { trustFactors } from "./trustFactors.js";
+export { trustConflicts } from "./trustConflicts.js";
 export {
   nexusSeverityEnum,
   nexusEvidenceTypeEnum,
@@ -43,7 +46,12 @@ export {
   reasoningTraceTypeEnum,
   evidenceSourceTypeEnum,
   narrativeAudienceEnum,
-  visualGraphTypeEnum
+  visualGraphTypeEnum,
+  trustSubjectTypeEnum,
+  trustLevelEnum,
+  trustDimensionEnum,
+  trustConflictTypeEnum,
+  trustConflictSeverityEnum
 } from "./enums.js";
 export {
   tenantsRelations,
@@ -71,5 +79,8 @@ export {
   ruleMatchesRelations,
   policyMatchesRelations,
   decisionTracesRelations,
-  riskTracesRelations
+  riskTracesRelations,
+  trustAssessmentsRelations,
+  trustFactorsRelations,
+  trustConflictsRelations
 } from "./relations.js";
