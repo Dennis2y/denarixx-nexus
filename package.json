@@ -19,7 +19,8 @@
     "db:migrate": "pnpm --filter @denarixx/database run db:migrate",
     "db:seed": "tsx --conditions=development --env-file=.env scripts/seed.ts",
     "demo": "tsx --conditions=development scripts/demo.ts",
-    "clean": "pnpm --recursive exec rm -rf dist node_modules/.cache"
+    "clean": "pnpm --recursive exec rm -rf dist node_modules/.cache",
+    "risk:replay": "tsx --conditions=development --env-file=.env scripts/replay-risk.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -38,6 +39,8 @@
     "@denarixx/database": "workspace:*",
     "@denarixx/operational-memory": "workspace:*",
     "@denarixx/config": "workspace:*",
-    "drizzle-orm": "^0.38.3"
+    "drizzle-orm": "^0.38.3",
+    "@denarixx/risk-engine": "workspace:*",
+    "@denarixx/shared-types": "workspace:*"
   }
 }

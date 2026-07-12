@@ -3,6 +3,8 @@ import { createTestDatabase } from "@denarixx/database/testing";
 import { schema } from "@denarixx/database";
 import { createOperationalMemory, generateApiKey } from "@denarixx/operational-memory";
 import { createIncidentIntelligence } from "@denarixx/incident-intelligence";
+import { createRiskEngine } from "@denarixx/risk-engine";
+import { DEFAULT_RISK_RULES } from "@denarixx/risk-rules";
 import { __resetEnvCacheForTests, loadEnv } from "@denarixx/config";
 import { buildApp } from "../app.js";
 
@@ -30,6 +32,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
   const { db, close: closeDb } = await createTestDatabase();
   const memory = createOperationalMemory(db);
   const incidentIntelligence = createIncidentIntelligence(db);
+  const riskEngine = createRiskEngine(db);
 
   const [tenant] = await db.insert(schema.tenants).values({ name: "Test Tenant", slug: `test-${Date.now()}` }).returning();
   const { plaintext, hash, prefix } = generateApiKey();
@@ -42,11 +45,18 @@ export async function createTestApp(options: CreateTestAppOptions = {}) {
   const otherKey = generateApiKey();
   await db.insert(schema.apiKeys).values({ tenantId: otherTenant!.id, keyHash: otherKey.hash, keyPrefix: otherKey.prefix, name: "other key" });
 
+  // Every HTTP-level test gets the illustrative default rules pre-seeded for
+  // the primary tenant, so risk route tests exercise real rule matching
+  // rather than an empty rule set. The "other" tenant is intentionally left
+  // unseeded - tenant-isolation tests should not assume it has rules.
+  await riskEngine.seedDefaultRules({ tenantId: tenant!.id, apiKeyId: apiKey!.id }, DEFAULT_RISK_RULES);
+
   __resetEnvCacheForTests();
   const env = loadEnv(baseTestEnv);
   const app = await buildApp(env, pino({ level: "silent" }), {
     memory,
     incidentIntelligence,
+    riskEngine,
     checkDatabase: async () => true,
     streamHeartbeatIntervalMs: options.streamHeartbeatIntervalMs
   });

@@ -16,6 +16,16 @@ export const systems = pgTable(
       .references(() => tenants.id, { onDelete: "cascade" }),
     systemKey: text("system_key").notNull(),
     edition: text("edition").notNull(),
+    /**
+     * Phase 4: an operator-set criticality tier ("standard" | "elevated" |
+     * "critical" by default, but any string a tenant's
+     * RiskTenantConfig.criticalityMultipliers defines) feeding the
+     * systemCriticality risk-scoring factor (@denarixx/risk-scoring).
+     * Defaults to "standard" on auto-registration - nothing here infers
+     * criticality from event volume or severity; it is a deliberate,
+     * explicit operator setting.
+     */
+    criticality: text("criticality").notNull().default("standard"),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()

@@ -255,13 +255,133 @@ a fleet. See "Scaling limitation" in `architecture.md`.
   `POST /api/v1/events` always succeeds and is always durable regardless
   of how far behind correlation has fallen.
 
+## Implemented in Phase 4 (Risk Intelligence)
+
+Everything below shares the same envelope/pagination/auth conventions as
+Phases 2-3. All routes require `Authorization: Bearer <api-key>`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/risk/evaluate` | Evaluates every enabled rule against one event's full context (correlation group, system criticality) and persists an assessment per matched rule. |
+| `POST` | `/api/v1/risk/evaluate/batch` | Same, for up to 100 event ids in one call. |
+| `GET` | `/api/v1/risk` | Lists this tenant's risk assessments. Filters: `riskLevel`, `riskType`, `status`, `systemId`, `entityId`. Paginated (`page`, `pageSize`). |
+| `GET` | `/api/v1/risk/:riskId` | Retrieves one risk assessment in full (all `RiskAssessment` fields). |
+| `GET` | `/api/v1/risk/:riskId/evidence` | The assessment's full, append-only evidence list. |
+| `GET` | `/api/v1/risk/:riskId/history` | The assessment's full, append-only score/level/status history. |
+
+Risk evaluation is **not** triggered automatically by `POST /api/v1/events`
+- it happens either via `nexus-worker`'s background poll loop (the normal,
+automatic path for newly-ingested events), via the on-demand routes above,
+or via `scripts/replay-risk.ts` for historical backfill. See
+`architecture.md`'s "Phase 4 status" for why, and its sequence diagrams
+for exactly how each path reaches the same `risk-engine` code.
+
+### `POST /api/v1/risk/evaluate`
+
+```bash
+curl -X POST http://localhost:4000/api/v1/risk/evaluate \
+  -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "eventId": "3fa85f64-5717-4562-b3fc-2c963f66afa6" }'
+```
+
+Response is `ApiSuccess<RiskAssessment[]>` - zero or more assessments,
+depending on how many rules matched. Every assessment includes:
+
+```json
+{
+  "riskId": "...",
+  "tenantId": "...",
+  "systemId": "reactor-control",
+  "entityId": null,
+  "createdAt": "2026-07-12T09:00:00.000Z",
+  "updatedAt": "2026-07-12T09:00:00.000Z",
+  "riskType": "single-critical-severity-event",
+  "category": "Safety",
+  "riskLevel": "MEDIUM",
+  "riskScore": 42,
+  "confidence": 0.6,
+  "status": "active",
+  "summary": "Safety risk \"Single critical-severity event\" matched for reactor-control: 1 condition matched, scored MEDIUM (42/100, confidence 0.60) from 1 piece of evidence.",
+  "recommendation": "Review within the next business day and confirm no further action is required.",
+  "supportingEvidence": [ "..." ],
+  "contributingEvents": [ "3fa85f64-5717-4562-b3fc-2c963f66afa6" ],
+  "reasoningTrace": [ "..." ],
+  "affectedAssets": [],
+  "affectedSystems": ["reactor-control"],
+  "affectedEntities": [],
+  "nextEvaluationTime": "2026-07-12T09:01:00.000Z"
+}
+```
+
+Malformed body (`eventId` missing or not a UUID) -> `400 VALIDATION_ERROR`.
+An `eventId` that doesn't exist (or belongs to another tenant) evaluates to
+zero assessments (`200`, `data: []`), not a `404` - "nothing matched" and
+"nothing to evaluate" are the same outcome from the caller's point of view.
+
+### `POST /api/v1/risk/evaluate/batch`
+
+Same shape, body is `{ "eventIds": ["...", "..."] }` (1-100 ids). Each
+event is evaluated independently and in array order; multiple events can
+converge on the same underlying assessment (same `systemId`/`entityId`/
+`riskType`) - the upsert-by-pattern persistence model (see
+`architecture.md`) makes that safe and correct regardless of order or
+repetition.
+
+### `GET /api/v1/risk`
+
+```bash
+curl -H "Authorization: Bearer $NEXUS_DEV_SEED_API_KEY" \
+  "http://localhost:4000/api/v1/risk?riskLevel=HIGH&status=active&page=1&pageSize=20"
+```
+
+Response is `ApiSuccess<RiskAssessment[]>` with
+`meta.pagination = { page, pageSize, totalItems, totalPages }`.
+
+### `GET /api/v1/risk/:riskId`, `/evidence`, `/history`
+
+`:riskId` is the assessment's own id (not an event id). All three return
+`404 NOT_FOUND` if the assessment doesn't exist *or* belongs to a
+different tenant - the two cases are intentionally indistinguishable to
+the caller, matching the existing convention from `GET /api/v1/events/:eventId`.
+
+`/evidence` returns `ApiSuccess<RiskEvidenceItem[]>` (append-only - every
+evaluation pass that touched this assessment added to this list, nothing
+is ever removed). `/history` returns `ApiSuccess<RiskHistoryEntry[]>` (one
+entry per evaluation pass that touched this assessment, recording the
+before/after score, level, and status).
+
+## Known limitations (Phase 4)
+
+- Per-tenant scoring configuration (`RiskTenantConfig` - weights, level
+  thresholds, criticality multipliers, alert threshold) exists as a typed
+  shape in `@denarixx/risk-models` with sensible defaults, and per-rule
+  `weightOverrides` are respected, but there is no dedicated HTTP endpoint
+  yet to read/write a tenant's whole config, or to manage `risk_rules`
+  themselves over the API (rule creation/seeding is currently
+  code/script-level only, via `risk-engine`'s `createRule`/
+  `seedDefaultRules`). See "Recommended Phase 5 work" in the Phase 4
+  completion report.
+- `risk_annotations` and `risk_feedback` have full database tables and
+  package-level support (`risk-engine` doesn't yet expose reads/writes for
+  either) but no HTTP routes yet - operator annotations and structured
+  confirm/false-positive/needs-review feedback are modeled but not
+  reachable over the API in this phase.
+- The background worker (`nexus-worker`) is a single-instance polling
+  loop, matching Phase 3's stream processor's single-instance model (see
+  its "Scaling limitation") - running multiple worker replicas would have
+  each one polling the same queue independently; nothing currently
+  coordinates them to avoid redundant (harmless, but wasteful) evaluation
+  of the same event by more than one replica.
+- `systems.criticality` can only be changed via a direct database update
+  today (see `architecture.md`'s Phase 4 database schema section) - there
+  is no `PATCH /api/v1/systems/:systemId` yet.
+
 ## Planned for later phases
 
-Risk (`/api/v1/risks`), Decisions (`/api/v1/recommendations`,
-including accept/reject/complete actions), Trust
-(`/api/v1/trust/:subjectType/:subjectId`), Incidents
-(`/api/v1/incidents`), and Systems
-(`/api/v1/systems`) endpoints follow the same envelope, pagination, and
-auth pattern. They will be documented here as they're implemented, with an
-OpenAPI document generated from the Fastify schemas rather than hand
-maintained separately.
+Decisions (`/api/v1/recommendations`, including accept/reject/complete
+actions), Trust (`/api/v1/trust/:subjectType/:subjectId`), Incidents
+(`/api/v1/incidents`), and Systems (`/api/v1/systems`) endpoints follow the
+same envelope, pagination, and auth pattern. They will be documented here
+as they're implemented, with an OpenAPI document generated from the
+Fastify schemas rather than hand maintained separately.

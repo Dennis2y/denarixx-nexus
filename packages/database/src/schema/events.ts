@@ -61,6 +61,14 @@ export const events = pgTable(
       .notNull()
       .default(sql`ARRAY[]::text[]`),
     idempotencyKey: text("idempotency_key"),
+    /**
+     * Phase 4: set once the Risk Intelligence background worker
+     * (apps/nexus-worker) has evaluated this event (or explicitly decided
+     * no rule applied to it) - `NULL` is the worker's queue: "not yet
+     * evaluated". Never set by the synchronous ingestion path itself, so
+     * ingestion latency is unaffected by risk evaluation.
+     */
+    riskEvaluatedAt: timestamp("risk_evaluated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
   },
   (table) => [
@@ -76,6 +84,7 @@ export const events = pgTable(
     index("events_device_id_idx").on(table.deviceId),
     index("events_session_id_idx").on(table.sessionId),
     index("events_trace_id_idx").on(table.traceId),
-    index("events_request_id_idx").on(table.requestId)
+    index("events_request_id_idx").on(table.requestId),
+    index("events_risk_evaluated_at_idx").on(table.riskEvaluatedAt)
   ]
 );

@@ -13,12 +13,21 @@
   "dependencies": {
     "@denarixx/config": "workspace:*",
     "pino": "^9.6.0",
-    "pino-pretty": "^13.0.0"
+    "pino-pretty": "^13.0.0",
+    "@denarixx/database": "workspace:*",
+    "@denarixx/risk-engine": "workspace:*",
+    "@denarixx/shared-types": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "@electric-sql/pglite": "^0.2.16",
+    "@denarixx/operational-memory": "workspace:*",
+    "@denarixx/incident-intelligence": "workspace:*",
+    "@denarixx/risk-rules": "workspace:*",
+    "@denarixx/risk-models": "workspace:*",
+    "@denarixx/event-schema": "workspace:*"
   }
 }
