@@ -253,6 +253,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@denarixx/decision-models':
+        specifier: workspace:*
+        version: link:../decision-models
       '@denarixx/event-schema':
         specifier: workspace:*
         version: link:../event-schema

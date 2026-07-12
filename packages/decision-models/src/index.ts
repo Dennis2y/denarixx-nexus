@@ -39,6 +39,7 @@ export type {
 } from "./condition.js";
 
 export {
+  DECISION_POLICY_EFFECTS,
   decisionPolicyEffectSchema,
   decisionPolicyEffectParamsSchema,
   decisionPolicyDefinitionSchema,

@@ -15,7 +15,8 @@ import { approvalRequirementSchema } from "./approval.js";
  *   `effectParams.priorityDelta` steps along DECISION_PRIORITIES (positive
  *   = more urgent), clamped to the valid range.
  */
-export const decisionPolicyEffectSchema = z.enum(["allow", "block", "require_approval", "adjust_priority"]);
+export const DECISION_POLICY_EFFECTS = ["allow", "block", "require_approval", "adjust_priority"] as const;
+export const decisionPolicyEffectSchema = z.enum(DECISION_POLICY_EFFECTS);
 export type DecisionPolicyEffect = z.infer<typeof decisionPolicyEffectSchema>;
 
 export const decisionPolicyEffectParamsSchema = z.object({

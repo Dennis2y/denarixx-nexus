@@ -28,7 +28,8 @@
     "drizzle-orm": "^0.38.3",
     "postgres": "^3.4.5",
     "@denarixx/event-schema": "workspace:*",
-    "@denarixx/risk-models": "workspace:*"
+    "@denarixx/risk-models": "workspace:*",
+    "@denarixx/decision-models": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

@@ -13,13 +13,25 @@ export { riskEvidence } from "./riskEvidence.js";
 export { riskHistory } from "./riskHistory.js";
 export { riskAnnotations } from "./riskAnnotations.js";
 export { riskFeedback } from "./riskFeedback.js";
+export { decisionAssessments } from "./decisionAssessments.js";
+export { decisionOptions } from "./decisionOptions.js";
+export { decisionPolicies } from "./decisionPolicies.js";
+export { decisionHistory } from "./decisionHistory.js";
+export { decisionFeedback } from "./decisionFeedback.js";
+export { decisionSimulations } from "./decisionSimulations.js";
+export { decisionApprovals } from "./decisionApprovals.js";
 export {
   nexusSeverityEnum,
   nexusEvidenceTypeEnum,
   riskLevelEnum,
   riskStatusEnum,
   riskFeedbackTypeEnum,
-  riskEvidenceKindEnum
+  riskEvidenceKindEnum,
+  decisionStatusEnum,
+  decisionPriorityEnum,
+  decisionPolicyEffectEnum,
+  decisionFeedbackTypeEnum,
+  decisionApprovalStatusEnum
 } from "./enums.js";
 export {
   tenantsRelations,
@@ -33,5 +45,12 @@ export {
   riskEvidenceRelations,
   riskHistoryRelations,
   riskAnnotationsRelations,
-  riskFeedbackRelations
+  riskFeedbackRelations,
+  decisionAssessmentsRelations,
+  decisionOptionsRelations,
+  decisionPoliciesRelations,
+  decisionHistoryRelations,
+  decisionFeedbackRelations,
+  decisionSimulationsRelations,
+  decisionApprovalsRelations
 } from "./relations.js";
