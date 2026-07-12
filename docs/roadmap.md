@@ -40,10 +40,19 @@ automotive, or other safety-critical production use.
    stage remains a future phase - see `intelligence-pipeline.md`'s Phase 6
    status for exactly which slice of stage 8 (explanation generation) is
    now covered and what stage 7 (trust scoring) still needs.
-7. **Console** - all eight required pages wired to live API data.
-8. **Software Operations demo** - five scenarios, simulator, seed data.
-9. **Final quality review** - build/lint/typecheck/test pass, security pass,
-   documentation pass, honest completion report.
+7. **Intelligence: Trust & Confidence** *(executed as phase 7, same
+   reordering rationale as phase 5/6)* - Trust & Confidence Engine
+   (deterministic evidence-quantity, source-reliability, agreement,
+   freshness, and conflict/gap scoring, combined into a documented
+   weighted trust score and five-level trust rating), background
+   trust-assessment-generation worker, covering both risk assessments and
+   decision assessments - see `intelligence-pipeline.md`'s Phase 7 status
+   for the full design. This closes out every stage of the intelligence
+   pipeline named in that document.
+8. **Console** - all eight required pages wired to live API data.
+9. **Software Operations demo** - five scenarios, simulator, seed data.
+10. **Final quality review** - build/lint/typecheck/test pass, security pass,
+    documentation pass, honest completion report.
 
 ## Future integration paths (not implemented in this version)
 

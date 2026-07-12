@@ -18,7 +18,8 @@
     "@denarixx/risk-engine": "workspace:*",
     "@denarixx/shared-types": "workspace:*",
     "@denarixx/decision-engine": "workspace:*",
-    "@denarixx/explainability-engine": "workspace:*"
+    "@denarixx/explainability-engine": "workspace:*",
+    "@denarixx/trust-engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

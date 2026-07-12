@@ -1,0 +1,44 @@
+{
+  "name": "@denarixx/trust-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.38.3",
+    "@denarixx/database": "workspace:*",
+    "@denarixx/shared-types": "workspace:*",
+    "@denarixx/trust-models": "workspace:*",
+    "@denarixx/explanation-models": "workspace:*",
+    "@denarixx/explainability-engine": "workspace:*",
+    "@denarixx/evidence-quality": "workspace:*",
+    "@denarixx/source-reliability": "workspace:*",
+    "@denarixx/conflict-analysis": "workspace:*",
+    "@denarixx/trust-scoring": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "@electric-sql/pglite": "^0.2.16",
+    "@denarixx/risk-models": "workspace:*",
+    "@denarixx/decision-models": "workspace:*",
+    "@denarixx/risk-engine": "workspace:*",
+    "@denarixx/decision-engine": "workspace:*",
+    "@denarixx/decision-policies": "workspace:*",
+    "@denarixx/operational-memory": "workspace:*",
+    "@denarixx/event-schema": "workspace:*"
+  }
+}

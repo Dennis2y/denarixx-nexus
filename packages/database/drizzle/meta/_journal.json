@@ -50,6 +50,20 @@
       "when": 1783861161250,
       "tag": "0006_sleepy_mentallo",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783872571625,
+      "tag": "0007_clumsy_killer_shrike",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783874287175,
+      "tag": "0008_slow_devos",
+      "breakpoints": true
     }
   ]
 }

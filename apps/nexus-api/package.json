@@ -30,7 +30,9 @@
     "@denarixx/decision-models": "workspace:*",
     "@denarixx/decision-policies": "workspace:*",
     "@denarixx/explainability-engine": "workspace:*",
-    "@denarixx/explanation-models": "workspace:*"
+    "@denarixx/explanation-models": "workspace:*",
+    "@denarixx/trust-engine": "workspace:*",
+    "@denarixx/trust-models": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

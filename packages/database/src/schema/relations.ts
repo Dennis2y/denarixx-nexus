@@ -26,6 +26,9 @@ import { ruleMatches } from "./ruleMatches.js";
 import { policyMatches } from "./policyMatches.js";
 import { decisionTraces } from "./decisionTraces.js";
 import { riskTraces } from "./riskTraces.js";
+import { trustAssessments } from "./trustAssessments.js";
+import { trustFactors } from "./trustFactors.js";
+import { trustConflicts } from "./trustConflicts.js";
 
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   systems: many(systems),
@@ -209,4 +212,34 @@ export const riskTracesRelations = relations(riskTraces, ({ one }) => ({
   explanation: one(explanations, { fields: [riskTraces.explanationId], references: [explanations.id] }),
   tenant: one(tenants, { fields: [riskTraces.tenantId], references: [tenants.id] }),
   riskAssessment: one(riskAssessments, { fields: [riskTraces.riskAssessmentId], references: [riskAssessments.id] })
+}));
+
+export const trustAssessmentsRelations = relations(trustAssessments, ({ one, many }) => ({
+  tenant: one(tenants, { fields: [trustAssessments.tenantId], references: [tenants.id] }),
+  riskAssessment: one(riskAssessments, {
+    fields: [trustAssessments.riskAssessmentId],
+    references: [riskAssessments.id]
+  }),
+  decisionAssessment: one(decisionAssessments, {
+    fields: [trustAssessments.decisionAssessmentId],
+    references: [decisionAssessments.id]
+  }),
+  factors: many(trustFactors),
+  conflicts: many(trustConflicts)
+}));
+
+export const trustFactorsRelations = relations(trustFactors, ({ one }) => ({
+  trustAssessment: one(trustAssessments, {
+    fields: [trustFactors.trustAssessmentId],
+    references: [trustAssessments.id]
+  }),
+  tenant: one(tenants, { fields: [trustFactors.tenantId], references: [tenants.id] })
+}));
+
+export const trustConflictsRelations = relations(trustConflicts, ({ one }) => ({
+  trustAssessment: one(trustAssessments, {
+    fields: [trustConflicts.trustAssessmentId],
+    references: [trustAssessments.id]
+  }),
+  tenant: one(tenants, { fields: [trustConflicts.tenantId], references: [tenants.id] })
 }));

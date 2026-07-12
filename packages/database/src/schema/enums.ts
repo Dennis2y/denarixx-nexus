@@ -15,6 +15,13 @@ import {
   NARRATIVE_AUDIENCES,
   VISUAL_GRAPH_TYPES
 } from "@denarixx/explanation-models";
+import {
+  TRUST_SUBJECT_TYPES,
+  TRUST_LEVELS,
+  TRUST_DIMENSIONS,
+  TRUST_CONFLICT_TYPES,
+  TRUST_CONFLICT_SEVERITIES
+} from "@denarixx/trust-models";
 
 /**
  * DB enums are derived from the same const arrays the Zod schema uses
@@ -57,3 +64,14 @@ export const reasoningTraceTypeEnum = pgEnum("reasoning_trace_type", REASONING_T
 export const evidenceSourceTypeEnum = pgEnum("evidence_source_type", EVIDENCE_SOURCE_TYPES);
 export const narrativeAudienceEnum = pgEnum("narrative_audience", NARRATIVE_AUDIENCES);
 export const visualGraphTypeEnum = pgEnum("visual_graph_type", VISUAL_GRAPH_TYPES);
+
+/**
+ * Trust & Confidence Engine enums - derived from the same const arrays
+ * @denarixx/trust-models exports, following the identical
+ * never-drift-apart convention every prior phase's enums use above.
+ */
+export const trustSubjectTypeEnum = pgEnum("trust_subject_type", TRUST_SUBJECT_TYPES);
+export const trustLevelEnum = pgEnum("trust_level", TRUST_LEVELS);
+export const trustDimensionEnum = pgEnum("trust_dimension", TRUST_DIMENSIONS);
+export const trustConflictTypeEnum = pgEnum("trust_conflict_type", TRUST_CONFLICT_TYPES);
+export const trustConflictSeverityEnum = pgEnum("trust_conflict_severity", TRUST_CONFLICT_SEVERITIES);
